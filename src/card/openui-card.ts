@@ -114,6 +114,7 @@ export class OpenUICard extends LitElement {
     if (config.suggestions && !Array.isArray(config.suggestions)) throw new Error("suggestions must be a list");
     this._config = config;
     this._showCode = !!config.show_code;
+    if (this._hass) void this.start();
   }
 
   set hass(hass: Hass) {

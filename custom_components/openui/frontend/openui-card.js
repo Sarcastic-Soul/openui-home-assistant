@@ -10658,7 +10658,7 @@ var vg = class extends zp {
 	setConfig(e) {
 		if (!e) throw Error("Invalid configuration");
 		if (e.suggestions && !Array.isArray(e.suggestions)) throw Error("suggestions must be a list");
-		this._config = e, this._showCode = !!e.show_code;
+		this._config = e, this._showCode = !!e.show_code, this._hass && this.start();
 	}
 	set hass(e) {
 		let t = this._hass;

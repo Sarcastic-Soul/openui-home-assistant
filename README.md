@@ -87,7 +87,7 @@ dimLights = Mutation("ha_call_service", {domain: "light", service: "turn_on", en
 ceilingOff = Mutation("ha_call_service", {domain: "light", service: "turn_off", entity_id: "light.ceiling_lights"})
 ```
 
-`custom_components/openui/replays/model-movie-night.oui` is a real answer from `google/gemini-4-hydrogen-free` through Gateway, rendered in [screenshots/live-movie-night-in-the-living-room.png](screenshots/live-movie-night-in-the-living-room.png).
+`custom_components/openui/replays/model-movie-night.oui` is a real answer from `google/gemini-4-hydrogen-free` through Gateway, rendered in [screenshots/live-movie-night-in-the-living-room.png](screenshots/live-movie-night-in-the-living-room.png). Asked "Also add the kitchen lights and the kitchen speaker" next, the model answered with a three-statement patch that the card merged in ([screenshots/live-edit.png](screenshots/live-edit.png)).
 
 ## The component library
 
@@ -171,7 +171,7 @@ npm test && npm run e2e
 `ha:onboard` writes a throwaway login for this local instance to `.ha-test/credentials.json` (gitignored). Open http://localhost:8124/openui-demo/replay and sign in with the username and password from that file.
 
 - **Replay mode** (no model call): the **Movie night**, **Climate**, **Bedtime** and **Showcase** tabs of the OpenUI dashboard stream saved programs from `custom_components/openui/replays/`. The play-again button in the card streams it again.
-- **Live mode**: `OPENUI_LIVE=1 npm run ha:up` passes `THESYS_API_KEY` from an env file (`OPENUI_ENV_FILE`, default `../app/.env`) into the container (read by the script, never printed), and the integration uses it when the config entry has no key. Then ask on the **Ask** tab, or run `OPENUI_LIVE=1 npx playwright test e2e/live.spec.ts` (one model call).
+- **Live mode**: `OPENUI_LIVE=1 npm run ha:up` passes `THESYS_API_KEY` from an env file (`OPENUI_ENV_FILE`, default `../app/.env`) into the container (read by the script, never printed), and the integration uses it when the config entry has no key. Then ask on the **Ask** tab, or run `OPENUI_LIVE=1 npx playwright test e2e/live.spec.ts` (two tests, one model call each: a new panel, and a follow-up patch).
 - `npx tsx scripts/ha-context.ts` prints the home description the model gets.
 - `npm run ha:down` stops the container.
 
