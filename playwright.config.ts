@@ -8,6 +8,7 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   reporter: [["list"]],
+  outputDir: process.env.DEMO === "1" ? "demo-video" : "test-results",
   use: {
     viewport: { width: 1400, height: 1000 },
     launchOptions: { executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] },

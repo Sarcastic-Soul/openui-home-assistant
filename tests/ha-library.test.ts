@@ -154,6 +154,11 @@ describe("movie night", () => {
     await surface.updateComplete;
     await settle(surface);
     expect(nativeCards(surface)[0].pending).toBe(false);
+    // A finished tile shows at once, even while later statements are still arriving
+    surface.response = surface.response.replace("[t]", "[t, u]") + 'u = Tile("light.kitchen_lights", "Kit';
+    await surface.updateComplete;
+    await settle(surface);
+    expect(nativeCards(surface).map((c) => c.pending)).toEqual([false, true]);
     surface.remove();
   });
 });

@@ -9353,7 +9353,7 @@ function Mm(e, t, n) {
 }
 var Nm = class extends zp {
 	constructor(...e) {
-		super(...e), this.response = null, this.streaming = !1, this.tools = null, this.runtime = null, this.runtimeLibrary = null, this.out = null, this.stop = null, this.mounted = !1, this.forms = /* @__PURE__ */ new Map(), this.boundaries = /* @__PURE__ */ new Map(), this.failed = /* @__PURE__ */ new Set(), this.lastGood = /* @__PURE__ */ new Map();
+		super(...e), this.response = null, this.streaming = !1, this.tools = null, this.runtime = null, this.runtimeLibrary = null, this.out = null, this.stop = null, this.mounted = !1, this.forms = /* @__PURE__ */ new Map(), this.boundaries = /* @__PURE__ */ new Map(), this.failed = /* @__PURE__ */ new Set(), this.lastGood = /* @__PURE__ */ new Map(), this.writing = null;
 	}
 	static {
 		this.properties = {
@@ -9389,7 +9389,10 @@ var Nm = class extends zp {
 		this.stop?.(), this.stop = null, this.runtime?.unmount(), this.runtime = null, this.mounted = !1, this.forms.clear(), this.lastGood.clear(), this.failed.clear();
 	}
 	willUpdate(e) {
-		this.library && (this.out = this.ensureRuntime().render(this.response, this.streaming));
+		if (this.library && (this.out = this.ensureRuntime().render(this.response, this.streaming), this.writing = null, this.out.view.isStreaming && this.response)) {
+			let e = this.response.slice(this.response.lastIndexOf("\n") + 1);
+			this.writing = /^\s*(\$?\w+)\s*=/.exec(e)?.[1] ?? null;
+		}
 	}
 	updated() {
 		let e = this.runtime;
@@ -9431,27 +9434,28 @@ var Nm = class extends zp {
 	renderElement(e, t) {
 		let n = this.library.components[e.typeName];
 		if (!n?.component || !this.out) return Y;
-		let r = e.componentId ?? e.statementId ?? e.typeName, i = {
+		let r = e.componentId ?? e.statementId ?? e.typeName, i = (e.componentId ?? e.statementId ?? "").split(".")[0], a = {
 			props: e.props,
 			node: e,
 			surface: this,
 			view: this.out.view,
 			hass: this.hass,
 			streaming: this.out.view.isStreaming,
+			pending: this.writing !== null && i === this.writing,
 			form: t,
 			renderNode: (e) => this.renderValue(e, t),
 			inForm: (e, t) => {
-				let n = this.formScope(e), r = i.form;
-				i.form = n, i.renderNode = (e) => this.renderValue(e, n);
+				let n = this.formScope(e), r = a.form;
+				a.form = n, a.renderNode = (e) => this.renderValue(e, n);
 				try {
 					return t();
 				} finally {
-					i.form = r, i.renderNode = (e) => this.renderValue(e, r);
+					a.form = r, a.renderNode = (e) => this.renderValue(e, r);
 				}
 			}
 		};
 		try {
-			let e = n.component(i);
+			let e = n.component(a);
 			return this.failed.delete(r) && this.runtime?.setRenderError(this.boundary(r), null), this.lastGood.set(r, e), e;
 		} catch (t) {
 			return this.failed.add(r), this.runtime?.setRenderError(this.boundary(r), {
@@ -9722,7 +9726,7 @@ var Ym = /* @__PURE__ */ new Set([
 	"Thermostat"
 ]), Xm = (e) => Ym.has(e), Q = (e, t = "") => `oui ${Xm(e.node.typeName) ? "narrow" : "wide"} ${t}`.trim();
 function Zm(e, t, n, r = "card") {
-	let i = e.streaming && (e.node.partial || Jm(n, e.hass).length > 0);
+	let i = e.pending || e.streaming && Jm(n, e.hass).length > 0;
 	return J`<openui-ha-card
     class=${Q(e, "native")}
     data-type=${e.node.typeName}
@@ -9818,7 +9822,7 @@ var Qm = (e) => Array.isArray(e) ? e : e == null ? [] : [e], $m = (e) => Qm(e).f
 		title: t.title
 	}), n);
 }, yh = (e) => Zm(e, Z.sensor(e.props), [e.props.entity]), bh = (e) => Zm(e, Z.button(e.props), [e.props.entity]), xh = (e) => Zm(e, Z.weather(e.props), [e.props.entity]), Sh = (e) => {
-	let t = e.props, n = e.streaming && (e.node.partial || (e.hass?.areas ? !e.hass.areas[t.area] : !1));
+	let t = e.props, n = e.pending || e.streaming && (e.hass?.areas ? !e.hass.areas[t.area] : !1);
 	return J`<openui-ha-card
     class=${Q(e, "native")}
     data-type="Area"

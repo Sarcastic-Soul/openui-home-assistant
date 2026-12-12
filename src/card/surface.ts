@@ -45,6 +45,8 @@ export interface RenderContext<P = Record<string, any>> {
   hass: Hass | undefined;
   /** The response is still streaming: interactions wait. */
   streaming: boolean;
+  /** This element's statement is the one still being written (its props may be cut short). */
+  pending: boolean;
   /** The enclosing Form, if any. */
   form: FormScope | undefined;
   /** Render children inside a form scope. */
@@ -121,6 +123,8 @@ export class OpenUISurface extends LitElement {
   private boundaries = new Map<string, object>();
   private failed = new Set<string>();
   private lastGood = new Map<string, unknown>();
+  /** The statement being written while streaming (the text after the last newline). */
+  private writing: string | null = null;
 
   /** The current view (for tests and the card). */
   get view(): RendererView | null {
@@ -162,6 +166,11 @@ export class OpenUISurface extends LitElement {
   protected willUpdate(_changed: PropertyValues) {
     if (!this.library) return;
     this.out = this.ensureRuntime().render(this.response, this.streaming);
+    this.writing = null;
+    if (this.out.view.isStreaming && this.response) {
+      const tail = this.response.slice(this.response.lastIndexOf("\n") + 1);
+      this.writing = /^\s*(\$?\w+)\s*=/.exec(tail)?.[1] ?? null;
+    }
   }
 
   protected updated() {
@@ -228,6 +237,7 @@ export class OpenUISurface extends LitElement {
     const def = this.library.components[node.typeName];
     if (!def?.component || !this.out) return nothing;
     const id = node.componentId ?? node.statementId ?? node.typeName;
+    const statement = (node.componentId ?? node.statementId ?? "").split(".")[0];
     const ctx: RenderContext = {
       props: node.props,
       node,
@@ -235,6 +245,7 @@ export class OpenUISurface extends LitElement {
       view: this.out.view,
       hass: this.hass,
       streaming: this.out.view.isStreaming,
+      pending: this.writing !== null && statement === this.writing,
       form,
       renderNode: (v) => this.renderValue(v, form),
       inForm: (name, render) => {

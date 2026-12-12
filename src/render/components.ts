@@ -22,7 +22,7 @@ const cls = (ctx: RenderContext, extra = "") =>
 
 /** A native HA card for this element: a placeholder while its entities are still streaming in. */
 function native(ctx: RenderContext, config: R, entities: unknown[], kind: "card" | "badge" = "card") {
-  const pending = ctx.streaming && (ctx.node.partial || missingEntities(entities, ctx.hass).length > 0);
+  const pending = ctx.pending || (ctx.streaming && missingEntities(entities, ctx.hass).length > 0);
   return html`<openui-ha-card
     class=${cls(ctx, "native")}
     data-type=${ctx.node.typeName}
@@ -151,7 +151,7 @@ const EntityButton: ComponentRenderer = (ctx) =>
 const Weather: ComponentRenderer = (ctx) => native(ctx, nativeConfigs.weather(ctx.props as any), [ctx.props.entity]);
 const Area: ComponentRenderer = (ctx) => {
   const p = ctx.props as R;
-  const pending = ctx.streaming && (ctx.node.partial || (ctx.hass?.areas ? !ctx.hass.areas[p.area] : false));
+  const pending = ctx.pending || (ctx.streaming && (ctx.hass?.areas ? !ctx.hass.areas[p.area] : false));
   return html`<openui-ha-card
     class=${cls(ctx, "native")}
     data-type="Area"
