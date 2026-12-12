@@ -1,0 +1,4 @@
+root = Panel("Movie night", [scene, lights, screen, comfort, kitchen], "Living Room + kitchen")
+kitchen = Section("Snack run", [kitchenLight, kitchenSpeaker], "mdi:popcorn")
+kitchenLight = Tile("light.kitchen_lights", "Kitchen")
+kitchenSpeaker = Tile("media_player.kitchen", "Kitchen speaker", ["media-player-volume-slider"])

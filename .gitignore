@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.ha-config/
+.ha-test/
+test-results/
+playwright-report/
+screenshots/tmp/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.env
+.env.*
+*.local

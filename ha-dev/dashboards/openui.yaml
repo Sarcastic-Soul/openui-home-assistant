@@ -1,0 +1,47 @@
+title: OpenUI
+views:
+  - title: Ask
+    path: ask
+    type: panel
+    cards:
+      - type: custom:openui-card
+        title: Ask your home
+        suggestions:
+          - Movie night in the living room
+          - How warm is the house?
+          - Turn everything off for bedtime
+  - title: Movie night
+    path: replay
+    type: panel
+    cards:
+      - type: custom:openui-card
+        title: Ask your home
+        replay: movie-night
+        prompt: Movie night in the living room
+        followups:
+          Add the kitchen for snacks: movie-night-kitchen
+  - title: Climate
+    path: climate
+    type: panel
+    cards:
+      - type: custom:openui-card
+        title: Ask your home
+        replay: climate
+        prompt: How warm is the house?
+  - title: Bedtime
+    path: bedtime
+    type: panel
+    cards:
+      - type: custom:openui-card
+        title: Ask your home
+        replay: bedtime
+        prompt: Turn everything off for bedtime
+  - title: Showcase
+    path: showcase
+    type: panel
+    cards:
+      - type: custom:openui-card
+        title: Every component
+        replay: showcase
+        prompt: Show me everything you can draw
+        speed: 3

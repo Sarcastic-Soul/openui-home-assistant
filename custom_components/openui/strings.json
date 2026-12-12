@@ -1,0 +1,32 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "OpenUI",
+        "description": "Ask your home a question and get a live dashboard back. The key stays on this Home Assistant server. Leave it empty to use replays only.",
+        "data": {
+          "api_key": "OpenUI Gateway API key",
+          "model": "Model"
+        },
+        "data_description": {
+          "api_key": "A secret key (sk-th-...) from the Thesys Console. Optional: replays work without it.",
+          "model": "Any model id OpenUI Gateway serves."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "OpenUI is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "api_key": "OpenUI Gateway API key",
+          "model": "Model",
+          "max_entities": "Most entities to describe to the model"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,60 @@
+# Local test instance for OpenUI for Home Assistant (copied into .ha-config/ by scripts/ha-up.sh).
+# Only what the demo needs, to keep memory low.
+homeassistant:
+  name: OpenUI Demo Home
+  unit_system: metric
+  latitude: 52.37
+  longitude: 4.89
+  elevation: 0
+  time_zone: UTC
+
+frontend:
+config:
+http:
+websocket_api:
+api:
+auth:
+onboarding:
+person:
+history:
+logbook:
+recorder:
+  purge_keep_days: 2
+  commit_interval: 5
+lovelace:
+  dashboards:
+    openui-demo:
+      mode: yaml
+      title: OpenUI
+      icon: mdi:creation
+      show_in_sidebar: true
+      filename: dashboards/openui.yaml
+
+scene:
+  - name: Movie time
+    icon: mdi:movie-open
+    entities:
+      light.living_room_rgbww_lights:
+        state: "on"
+        brightness: 40
+      light.ceiling_lights: "off"
+script:
+  goodnight:
+    alias: Good night
+    icon: mdi:weather-night
+    sequence:
+      - action: light.turn_off
+        target:
+          entity_id: all
+input_boolean:
+  guest_mode:
+    name: Guest mode
+    icon: mdi:account-group
+
+# Fake lights, climate, media players, covers, fans and sensors.
+demo:
+
+logger:
+  default: warning
+  logs:
+    custom_components.openui: debug

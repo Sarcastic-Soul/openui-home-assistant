@@ -1,0 +1,119 @@
+/**
+ * Onboard the local test Home Assistant without a browser: make a throwaway test user, a
+ * long-lived token, the OpenUI config entry (no key: replays only), and put the demo devices in
+ * rooms. Safe to run again. Writes .ha-test/credentials.json (gitignored; local instance only).
+ */
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { CREDENTIALS, HA_URL, connectWs, rest, type Credentials } from "./ha-client";
+
+const clientId = `${HA_URL}/`;
+
+async function tokenWorks(token: string) {
+  try {
+    await rest("GET", "/api/", undefined, token);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function onboard(): Promise<Credentials> {
+  if (fs.existsSync(CREDENTIALS)) {
+    const saved = JSON.parse(fs.readFileSync(CREDENTIALS, "utf8")) as Credentials;
+    if (await tokenWorks(saved.token)) return saved;
+  }
+  const steps = await rest<{ step: string; done: boolean }[]>("GET", "/api/onboarding");
+  if (steps.find((s) => s.step === "user")?.done) {
+    throw new Error(
+      "This Home Assistant is already onboarded but .ha-test/credentials.json is missing or stale. " +
+        "Run `npm run ha:down`, delete .ha-config/, and start again.",
+    );
+  }
+  const username = "openui";
+  const password = crypto.randomBytes(12).toString("hex");
+  const { auth_code } = await rest<{ auth_code: string }>("POST", "/api/onboarding/users", {
+    client_id: clientId,
+    name: "OpenUI Test",
+    username,
+    password,
+    language: "en",
+  });
+  const form = new URLSearchParams({ grant_type: "authorization_code", code: auth_code, client_id: clientId });
+  const tokens = (await (
+    await fetch(`${HA_URL}/auth/token`, { method: "POST", body: form })
+  ).json()) as { access_token: string };
+  const access = tokens.access_token;
+  await rest("POST", "/api/onboarding/core_config", {}, access);
+  await rest("POST", "/api/onboarding/analytics", {}, access);
+  await rest("POST", "/api/onboarding/integration", { client_id: clientId, redirect_uri: `${HA_URL}/?auth_callback=1` }, access);
+  const ws = await connectWs(access);
+  const token = await ws.send<string>({
+    type: "auth/long_lived_access_token",
+    client_name: "openui-tests",
+    lifespan: 3650,
+  });
+  ws.close();
+  const creds: Credentials = { url: HA_URL, clientId, username, password, token };
+  fs.mkdirSync(path.dirname(CREDENTIALS), { recursive: true });
+  fs.writeFileSync(CREDENTIALS, JSON.stringify(creds, null, 2), { mode: 0o600 });
+  return creds;
+}
+
+/** Demo devices placed in rooms, so "the living room" means something. */
+const ROOMS: Record<string, string[]> = {
+  "Living Room": [
+    "light.living_room_rgbww_lights",
+    "light.ceiling_lights",
+    "media_player.living_room",
+    "climate.hvac",
+    "cover.living_room_window",
+    "fan.living_room_fan",
+  ],
+  Kitchen: ["light.kitchen_lights", "media_player.kitchen", "cover.kitchen_window"],
+  Bedroom: ["light.bed_light", "media_player.bedroom", "climate.ecobee", "fan.ceiling_fan"],
+  Office: ["light.office_rgbw_lights", "climate.heatpump"],
+  Hallway: ["light.entrance_color_white_lights", "cover.hall_window", "lock.front_door"],
+};
+
+async function setup(creds: Credentials) {
+  const ws = await connectWs(creds.token);
+  // The OpenUI config entry, once
+  const entries = await rest<{ domain: string }[]>("GET", "/api/config/config_entries/entry", undefined, creds.token);
+  if (!entries.some((e) => e.domain === "openui")) {
+    const flow = await rest<{ flow_id: string }>(
+      "POST",
+      "/api/config/config_entries/flow",
+      { handler: "openui", show_advanced_options: false },
+      creds.token,
+    );
+    await rest("POST", `/api/config/config_entries/flow/${flow.flow_id}`, { api_key: "" }, creds.token);
+  }
+  // Rooms
+  const areas = await ws.send<{ area_id: string; name: string }[]>({ type: "config/area_registry/list" });
+  const areaIds = new Map(areas.map((a) => [a.name.toLowerCase(), a.area_id]));
+  const registry = await ws.send<{ entity_id: string; device_id: string | null }[]>({
+    type: "config/entity_registry/list",
+  });
+  const deviceOf = new Map(registry.map((e) => [e.entity_id, e.device_id]));
+  for (const [room, ids] of Object.entries(ROOMS)) {
+    let areaId = areaIds.get(room.toLowerCase());
+    if (!areaId) {
+      const created = await ws.send<{ area_id: string }>({ type: "config/area_registry/create", name: room });
+      areaId = created.area_id;
+    }
+    for (const id of ids) {
+      if (!deviceOf.has(id)) continue;
+      // Demo entities take their name from their device, so the room goes on the device
+      const deviceId = deviceOf.get(id);
+      if (deviceId) await ws.send({ type: "config/device_registry/update", device_id: deviceId, area_id: areaId });
+      else await ws.send({ type: "config/entity_registry/update", entity_id: id, area_id: areaId });
+    }
+  }
+  ws.close();
+}
+
+const creds = await onboard();
+await setup(creds);
+console.log(`Onboarded ${HA_URL} as "${creds.username}". Credentials in .ha-test/credentials.json`);
