@@ -26,6 +26,7 @@ export interface Hass {
   areas?: Record<string, { area_id: string; name: string }>;
   connection: HassConnection;
   user?: { is_admin?: boolean; name?: string };
+  themes?: { darkMode?: boolean };
   language?: string;
   callService(domain: string, service: string, data?: Record<string, unknown>, target?: Record<string, unknown>): Promise<unknown>;
   callWS<T>(message: Record<string, unknown>): Promise<T>;

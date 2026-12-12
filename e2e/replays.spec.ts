@@ -41,14 +41,14 @@ test("movie night streams in, then taps and buttons control the home", async ({ 
   await done(page);
   await expect(card(page).locator("hui-tile-card")).toHaveCount(5);
   await expect(card(page).locator("hui-media-control-card")).toHaveCount(1);
-  await expect(card(page).locator("p.text")).toHaveText("2 of 2 living room lights are on");
+  await expect(card(page).locator("p.text-content")).toHaveText("2 of 2 living room lights are on");
   await page.screenshot({ path: `${SHOTS}/movie-night.png` });
 
   // Tap the Ceiling tile's icon (HA's own toggle) -> service call -> state -> UI, and the Query follows
   await tile(page, "Ceiling").locator("ha-tile-icon").click();
   await waitFor(() => state("light.ceiling_lights"), (s) => s.state === "off");
   await expect(tile(page, "Ceiling")).toContainText("Off");
-  await expect(card(page).locator("p.text")).toHaveText("1 of 2 living room lights are on");
+  await expect(card(page).locator("p.text-content")).toHaveText("1 of 2 living room lights are on");
 
   // Slider bound to $dim, then a button that runs four mutations and a custom action
   await card(page).locator('input[type="range"]').fill("40");
@@ -85,7 +85,11 @@ test("climate: queries fill stats, a chart and a table; native thermostats", asy
   await done(page);
   await expect(card(page).locator("hui-thermostat-card")).toHaveCount(2);
   await expect(card(page).locator(".stat").first()).toContainText("15.6");
-  await expect(card(page).locator(".chart polyline")).toHaveCount(1);
+  await expect(card(page).locator(".chart path.line")).toHaveCount(1);
+  // The y axis has round, readable ticks and the unit as its title; the garden series moves
+  await expect(card(page).locator(".chart .axis-title")).toHaveText("°C");
+  const ticks = await card(page).locator(".chart text.tick").allTextContents();
+  expect(ticks.length).toBeGreaterThan(5);
   await expect(card(page).locator("tbody tr")).toHaveCount(3);
   await expect(card(page).locator("hui-history-graph-card")).toHaveCount(1);
   await page.screenshot({ path: `${SHOTS}/climate.png`, fullPage: true });
@@ -100,7 +104,7 @@ test("bedtime: @Each lists lights that are on; one button turns them all off", a
   await waitFor(() => state("light.ceiling_lights"), (s) => s.state === "off");
   await waitFor(() => state("light.living_room_rgbww_lights"), (s) => s.state === "off");
   await expect(card(page).locator(".callout")).toContainText("All lights are off");
-  await expect(card(page).locator("p.text", { hasText: "Nothing left on" })).toHaveCount(1);
+  await expect(card(page).locator("p.text-content", { hasText: "Nothing left on" })).toHaveCount(1);
 
   // The form checks its fields before anything is sent
   await card(page).locator("button.btn", { hasText: "Save wake-up" }).click();
@@ -131,12 +135,14 @@ test("showcase: every component renders with no issues", async ({ page }) => {
   ])
     await expect(card(page).locator(el).first(), el).toBeAttached();
   await expect(card(page).locator(".issues")).toHaveCount(0);
-  await expect(card(page).locator(".chart svg")).toHaveCount(2);
+  await expect(card(page).locator(".tab-panel .chart svg")).toHaveCount(1);
   await expect(card(page).locator(".stat")).toHaveCount(3);
+  await card(page).locator(".tab", { hasText: "Lights" }).click();
+  await expect(card(page).locator(".tab-panel path.slice")).toHaveCount(2);
   // State-bound controls: the text follows the toggle and slider
   await card(page).locator('input[name="guest"]').check();
   await card(page).locator('input[name="level"]').fill("30");
-  await expect(card(page).locator("p.text", { hasText: "Guests are over" })).toContainText("30%");
+  await expect(card(page).locator("p.text-content", { hasText: "Guests are over" })).toContainText("30%");
   await card(page).locator("button.btn", { hasText: "Set kitchen" }).click();
   await waitFor(
     () => state("light.kitchen_lights"),
@@ -153,13 +159,56 @@ test("showcase: every component renders with no issues", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("without a Gateway key, asking shows Gateway's setup message as it is", async ({ page }) => {
+test("without a Gateway key, the Ask chips play saved answers and free text gets a note", async ({ page }) => {
   await open(page, "/openui-demo/ask");
   await expect(card(page).locator(".pill")).toHaveText(/Replays only|Live/);
   test.skip((await card(page).locator(".pill").textContent()) === "Live", "a key is set");
-  await card(page).locator("input.ask-input").fill("Movie night in the living room");
+  await card(page).locator("button.suggestion", { hasText: "How warm is the house?" }).click();
+  await expect(card(page).locator(".panel-head h2")).toHaveText("How warm is the house?");
+  await expect(card(page).locator(".error")).toHaveCount(0);
+  await expect(pill(page)).toHaveText("Replays only", { timeout: 30_000 });
+  await card(page).locator("input.ask-input").fill("Something no replay knows");
+  await card(page).locator('input[type="checkbox"]').first().uncheck();
   await card(page).locator("button.send").click();
-  await expect(card(page).locator(".error")).toContainText("No OpenUI Gateway key is set");
+  await expect(card(page).locator(".note")).toContainText("Live answers need an OpenUI Gateway key");
+  await expect(card(page).locator(".error")).toHaveCount(0);
+});
+
+test("the standard library view: a standard-prompt program (root Stack) renders fully", async ({ page }) => {
+  const errors = watchErrors(page);
+  await open(page, "/openui-demo/standard");
+  await done(page);
+  await expect(card(page).locator(".issues")).toHaveCount(0);
+  for (const sel of [".std-card", ".tabs", ".accordion", ".card-block", ".code-block", "table", "form", ".chips", ".slider.range", ".carousel", "dialog.modal"])
+    await expect(card(page).locator(sel).first(), sel).toBeAttached();
+  await expect(card(page).locator("ha-icon.icon").first()).toBeAttached();
+  await page.screenshot({ path: `${SHOTS}/standard.png`, fullPage: true });
+  await card(page).locator("button.btn", { hasText: "Open summary" }).click();
+  await expect(card(page).locator("dialog.modal")).toHaveJSProperty("open", true);
+  await page.screenshot({ path: `${SHOTS}/standard-modal.png` });
+  await card(page).locator("dialog.modal button.btn", { hasText: "Close" }).click();
+  await expect(card(page).locator("dialog.modal")).toHaveJSProperty("open", false);
+  expect(errors).toEqual([]);
+});
+
+test("the layout holds still: no default data while queries load, no jumps at stream end", async ({ page }) => {
+  await open(page, "/openui-demo/replay");
+  await expect(pill(page)).toHaveText("Streaming");
+  const seen = new Set<string>();
+  const tops: number[] = [];
+  const headings = card(page).locator("hui-heading-card");
+  while ((await pill(page).textContent()) === "Streaming") {
+    for (const t of await card(page).locator("p.text-content").allTextContents()) seen.add(t);
+    const body = await card(page).locator("ha-card > div.body").boundingBox();
+    if (body) tops.push(body.y);
+    await page.waitForTimeout(100);
+  }
+  for (const t of await card(page).locator("p.text-content").allTextContents()) seen.add(t);
+  expect([...seen].filter((t) => t.includes("0 of 0"))).toEqual([]);
+  // The chips row under the input keeps its height: the panel never moves down at the end
+  const after = await card(page).locator("ha-card > div.body").boundingBox();
+  expect(Math.max(...tops, after!.y) - Math.min(...tops, after!.y)).toBeLessThanOrEqual(1);
+  expect(await headings.count()).toBe(4);
 });
 
 test.afterAll(async () => {

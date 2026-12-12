@@ -24,8 +24,20 @@
         "data": {
           "api_key": "OpenUI Gateway API key",
           "model": "Model",
-          "max_entities": "Most entities to describe to the model"
+          "max_entities": "Most entities to describe to the model",
+          "prompt_style": "Prompt"
+        },
+        "data_description": {
+          "prompt_style": "Home Assistant: panels of your devices (recommended). Standard OpenUI: the standard web prompt, no home context."
         }
+      }
+    }
+  },
+  "selector": {
+    "prompt_style": {
+      "options": {
+        "home": "Home Assistant",
+        "standard": "Standard OpenUI"
       }
     }
   }

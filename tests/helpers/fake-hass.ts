@@ -36,6 +36,7 @@ export function fakeHass(): Hass & { calls: ServiceCall[]; ws: Record<string, un
     entity("lock.kitchen_door", "unlocked"),
     entity("sensor.outside_temperature", "15.6", { unit_of_measurement: "°C" }),
     entity("sensor.outside_humidity", "54", { unit_of_measurement: "%" }),
+    entity("sensor.garden_temperature", "14.2", { unit_of_measurement: "°C", friendly_name: "Garden temperature" }),
   ])
     states[e.entity_id] = e;
   const hass = {
@@ -75,6 +76,12 @@ export function fakeHass(): Hass & { calls: ServiceCall[]; ws: Record<string, un
             { s: "10", lu: now - 20 * 3600 },
             { s: "12", lu: now - 12 * 3600 },
             { s: "16", lu: now - 2 * 3600 },
+          ],
+          "sensor.garden_temperature": [
+            { s: "12.1", lu: now - 3500 },
+            { s: "14.8", lu: now - 2400 },
+            { s: "16.2", lu: now - 1500 },
+            { s: "13.4", lu: now - 600 },
           ],
         } as T;
       }

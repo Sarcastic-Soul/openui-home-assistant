@@ -5,6 +5,7 @@ No Home Assistant imports here, so it is unit tested on its own.
 
 from __future__ import annotations
 
+import codecs
 import json
 from collections.abc import AsyncIterator, Iterable
 from typing import Any
@@ -83,12 +84,24 @@ async def stream_chat(
             except Exception:  # noqa: BLE001 - any unreadable body
                 payload = None
             raise error_from_payload(payload, resp.status)
-        buffer = ""
-        async for piece in resp.content.iter_any():
-            buffer += piece.decode("utf-8", errors="replace")
-            *lines, buffer = buffer.split("\n")
-            for delta in deltas_from_sse(lines):
-                yield delta
-        if buffer:
-            for delta in deltas_from_sse([buffer]):
-                yield delta
+        async for delta in deltas_from_chunks(resp.content.iter_any()):
+            yield delta
+
+
+async def deltas_from_chunks(chunks: AsyncIterator[bytes]) -> AsyncIterator[str]:
+    """Raw network chunks -> content deltas.
+
+    A chunk can end in the middle of a multi-byte character (an emoji, "°", "é"). The incremental
+    decoder keeps those bytes until the rest arrives, so nothing turns into U+FFFD.
+    """
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    buffer = ""
+    async for piece in chunks:
+        buffer += decoder.decode(piece)
+        *lines, buffer = buffer.split("\n")
+        for delta in deltas_from_sse(lines):
+            yield delta
+    buffer += decoder.decode(b"", final=True)
+    if buffer:
+        for delta in deltas_from_sse([buffer]):
+            yield delta

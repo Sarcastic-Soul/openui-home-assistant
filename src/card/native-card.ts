@@ -1,7 +1,9 @@
 /**
  * <openui-ha-card>: one of Home Assistant's own cards (tile, thermostat, media-control, ...)
- * created with the card helpers, exactly as a dashboard creates it. A new element is made only
- * when its config changes; every hass update is passed on so it stays live.
+ * created with the card helpers, exactly as a dashboard creates it. When the config changes but
+ * the card type stays (markdown text growing while it streams), the element gets the new config
+ * with setConfig, like the dashboard editor does; only a new type makes a new element. Every hass
+ * update is passed on so it stays live.
  */
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import type { CardHelpers, Hass } from "../ha/types";
@@ -67,7 +69,8 @@ export class OpenUIHaCard extends LitElement {
   /** Waiting for the rest of the config while the answer streams: show a placeholder. */
   pending = false;
 
-  private element: (HTMLElement & { hass?: Hass }) | null = null;
+  private element: (HTMLElement & { hass?: Hass; setConfig?: (c: unknown) => void }) | null = null;
+  private type: unknown = null;
   private key = "";
   private error = "";
   private generation = 0;
@@ -77,12 +80,26 @@ export class OpenUIHaCard extends LitElement {
       const key = this.pending || !this.config ? "" : JSON.stringify(this.config);
       if (key !== this.key) {
         this.key = key;
-        this.element = null;
         this.error = "";
-        if (key) void this.create(key, this.config!);
+        if (!this.reconfigure()) {
+          this.element = null;
+          if (key) void this.create(key, this.config!);
+        }
       }
     }
     if (changed.has("hass") && this.element && this.hass) this.element.hass = this.hass;
+  }
+
+  /** Give the existing element the new config, if it is the same card type. */
+  private reconfigure(): boolean {
+    const el = this.element;
+    if (!this.key || !el?.setConfig || this.kind !== "card" || this.type !== this.config?.type) return false;
+    try {
+      el.setConfig(this.config);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private async create(key: string, config: Record<string, unknown>) {
@@ -94,6 +111,7 @@ export class OpenUIHaCard extends LitElement {
         this.kind === "badge" && h.createBadgeElement ? h.createBadgeElement(config) : h.createCardElement(config);
       if (this.hass) el.hass = this.hass;
       this.element = el;
+      this.type = config.type;
     } catch (err) {
       if (gen !== this.generation) return;
       this.error = err instanceof Error ? err.message : String(err);

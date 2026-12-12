@@ -116,4 +116,7 @@ async function setup(creds: Credentials) {
 
 const creds = await onboard();
 await setup(creds);
-console.log(`Onboarded ${HA_URL} as "${creds.username}". Credentials in .ha-test/credentials.json`);
+console.log(
+  `Onboarded ${HA_URL}. Log in with username "${creds.username}" and the "password" field of ` +
+    ".ha-test/credentials.json (the other fields are for the scripts and tests).",
+);

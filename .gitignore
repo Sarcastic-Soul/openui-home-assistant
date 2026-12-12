@@ -11,5 +11,7 @@ __pycache__/
 .venv/
 .env
 .env.*
+!.env.example
 *.local
 demo-video/
+.scratch/

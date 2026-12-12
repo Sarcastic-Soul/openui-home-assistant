@@ -6,8 +6,8 @@
   "dependencies": ["frontend", "http", "websocket_api", "history"],
   "documentation": "https://github.com/Sarcastic-Soul/openui-home-assistant",
   "integration_type": "service",
-  "iot_class": "cloud_polling",
+  "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/Sarcastic-Soul/openui-home-assistant/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

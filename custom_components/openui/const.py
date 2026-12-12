@@ -10,6 +10,12 @@ CONF_API_KEY = "api_key"
 CONF_MODEL = "model"
 CONF_BASE_URL = "base_url"
 CONF_MAX_ENTITIES = "max_entities"
+CONF_PROMPT_STYLE = "prompt_style"
+
+# "home": the Home Assistant prompt (Panel root, entity cards, ha_* tools, the home list).
+# "standard": react-ui's standard OpenUI prompt, unchanged (Stack root, no home context).
+PROMPT_STYLES = ["home", "standard"]
+DEFAULT_PROMPT_STYLE = "home"
 
 DEFAULT_MODEL = "google/gemini-4-hydrogen-free"
 DEFAULT_BASE_URL = "https://api.thesys.dev/v1"

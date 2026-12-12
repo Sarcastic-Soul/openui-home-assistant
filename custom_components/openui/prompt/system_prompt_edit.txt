@@ -26,18 +26,22 @@ Arguments marked with ? are optional. Sub-components can be inline or referenced
 Props typed `ActionExpression` accept one @step, or Action([@steps...]) for several. See the Action section for available steps (@Run, @ToAssistant, @OpenUrl, @Set, @Reset, @MoreInfo, @Navigate, @Notify).
 Props marked `$binding<type>` accept a `$variable` reference for two-way binding.
 
-### Layout and text
+### Panel layout
 Panel(title: string, children: any[], subtitle?: string) — The root of every answer: a titled dashboard panel. Children flow in a responsive grid.
 Section(title: string, children: any[], icon?: string) — A titled group (native HA heading) with its children in a grid. icon is an mdi: name.
 Grid(children: any[], columns?: number) — Children side by side in equal columns (1-4); wraps on narrow screens.
-Stack(children: any[], direction?: "vertical" | "horizontal") — Children in one column (default) or one row.
 Heading(text: string, subtitle?: string, icon?: string) — A native Home Assistant heading.
-Text(text: string, variant?: "body" | "secondary" | "title" | "caption") — Plain text. Numbers and expressions are fine: Text("Average " + @Round(avg, 1)).
-Markdown(content: string) — Markdown text (native markdown card).
-Callout(variant: "info" | "success" | "warning" | "error", text: string, title?: string) — A highlighted note, tip or warning.
-Divider() — A thin separator line.
-Chip(text: string, tone?: "neutral" | "good" | "warn" | "bad") — A small status label.
-Panel is the root. Use Section to group devices by room or purpose.
+Stack(children: any[], direction?: "row" | "column", gap?: "none" | "xs" | "s" | "m" | "l" | "xl" | "2xl", align?: "start" | "center" | "end" | "stretch" | "baseline", justify?: "start" | "center" | "end" | "between" | "around" | "evenly", wrap?: boolean) — Flex container. direction: "row"|"column" (default "column"). gap: "none"|"xs"|"s"|"m"|"l"|"xl"|"2xl" (default "m"). align: "start"|"center"|"end"|"stretch"|"baseline". justify: "start"|"center"|"end"|"between"|"around"|"evenly".
+Card(children: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Form | Buttons | IconButton | Steps | InlineHeader | EntityList | EditableTable | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock | Tabs | Carousel | Stack)[], variant?: "card" | "sunk" | "clear", direction?: "row" | "column", gap?: "none" | "xs" | "s" | "m" | "l" | "xl" | "2xl", align?: "start" | "center" | "end" | "stretch" | "baseline", justify?: "start" | "center" | "end" | "between" | "around" | "evenly", wrap?: boolean) — Styled container. variant: "card" (default, elevated) | "sunk" (recessed) | "clear" (transparent). Always full width. Accepts all Stack flex params (default: direction "column"). Cards flex to share space in row/wrap layouts.
+CardHeader(title?: string, subtitle?: string) — Header with optional title and subtitle
+Tabs(items: TabItem[]) — Tabbed container
+TabItem(value: string, trigger: string, content: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Form | Buttons | IconButton | Steps | InlineHeader | EntityList | EditableTable | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock)[]) — value is unique id, trigger is tab label, content is array of components
+Accordion(items: AccordionItem[]) — Collapsible sections
+AccordionItem(value: string, trigger: string, content: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Form | Buttons | IconButton | Steps | InlineHeader | EntityList | EditableTable | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock)[]) — value is unique id, trigger is section title
+Separator(orientation?: "horizontal" | "vertical", decorative?: boolean) — Visual divider between content sections
+Modal(title: string, open?: $binding<boolean>, children: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Form | Buttons | IconButton | Steps | InlineHeader | EntityList | EditableTable | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock)[], size?: "sm" | "md" | "lg") — Modal dialog. open is a reactive $boolean binding — set to true to open, X/Escape/backdrop auto-closes. Put Form with buttons inside children.
+Panel is the root. Use Section to group devices by room or purpose, Grid for columns.
+Card groups text, charts and forms; Tabs and Accordion fold away extra detail.
 
 ### Home Assistant entity cards (live, tap to control)
 Tile(entity: string, name?: string, features?: "light-brightness" | "light-color-temp" | "light-color-favorites" | "target-temperature" | "climate-hvac-modes" | "climate-preset-modes" | "climate-fan-modes" | "target-humidity" | "media-player-volume-slider" | "media-player-playback" | "media-player-source" | "cover-open-close" | "cover-position" | "fan-speed" | "fan-oscillate" | "toggle" | "lock-commands" | "vacuum-commands" | "valve-open-close" | "button" | "select-options" | "numeric-input" | "trend-graph" | "bar-gauge" | "alarm-modes"[], icon?: string) — Native HA tile for one entity: live state, tap to toggle, and controls. features picks the controls under it; leave it out for a good default per domain (brightness for lights, target temperature for climate, volume for media players, open/close for covers), or [] for none.
@@ -56,22 +60,50 @@ Area(area: string) — Native area card: a room summary with its sensors and qui
 These are Home Assistant's own cards: they show live state and control the device themselves.
 Prefer Tile for most devices. Use only entity ids from the home list.
 
-### Controls, data and forms
-Button(label: string, action?: ActionExpression, variant?: "primary" | "secondary" | "danger") — A button that runs an action: @Run(mutation), @Set, @Reset, @ToAssistant, @OpenUrl, @MoreInfo, @Navigate, @Notify, or Action([...]) for several. Without an action it asks the assistant with its label. Inside a Form, primary buttons check the fields first.
-Buttons(buttons: any[]) — Buttons in a row.
-Toggle(name: string, label: string, value?: $binding<boolean>) — An on/off switch. Bind value to a $variable to use it in expressions or mutations.
-Slider(name: string, min: number, max: number, step?: number, label?: string, unit?: string, value?: $binding<number>) — A slider. Bind value to a $variable, e.g. a brightness for a Mutation.
-Input(name: string, placeholder?: string, type?: "text" | "number" | "email" | "url" | "password", rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>) — A text field with optional validation rules.
-Select(name: string, items: SelectItem[], placeholder?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>) — A dropdown of SelectItem options.
-SelectItem(value: string, label: string) — One option of a Select.
-Form(name: string, fields: FormControl[], buttons?: any) — A form: FormControl fields and a Buttons row. Values are validated and sent with actions.
-FormControl(label: string, input: any, hint?: string) — A labelled form field: wraps one Input, Select, Toggle or Slider.
+### Text and status
+TextContent(text: string, size?: "small" | "default" | "large" | "small-heavy" | "large-heavy") — Text block. Supports markdown. Optional size: "small" | "default" | "large" | "small-heavy" | "large-heavy".
+MarkDownRenderer(textMarkdown: string, variant?: "clear" | "card" | "sunk") — Renders markdown text with optional container variant
+Callout(variant: "info" | "warning" | "error" | "success" | "neutral", title: string, description: string, visible?: $binding<boolean>) — Callout banner. Optional visible is a reactive $boolean — auto-dismisses after 3s by setting $visible to false.
 Stat(label: string, value: any, unit?: string, tone?: "neutral" | "good" | "warn" | "bad") — A big number with a label, for values computed from queries.
-BarChart(labels: string[], series: Series[], unit?: string) — A bar chart of numbers you computed or got from a Query.
-LineChart(labels: string[], series: Series[], unit?: string) — A line chart of numbers you computed or got from a Query.
-Series(name: string, values: number[]) — One named data series for BarChart or LineChart.
-Table(columns: string[], rows: any[][]) — A table: column titles and rows (lists of cells; a cell may be a component).
+Tag(text: string, icon?: Icon, size?: "sm" | "md" | "lg", variant?: "neutral" | "info" | "success" | "warning" | "danger") — Styled tag/badge with optional Icon and variant
+TagBlock(tags: string[], size?: "sm" | "md" | "lg") — tags is an array of strings; optional size sm | md | lg
+EntityList(rows?: {left: string, right: string, rightVariant?: "text" | "number"}[], size?: "small" | "default", header?: {left: string, right: string, rightVariant?: "text" | "number"}, footer?: {left: string, right: string, rightVariant?: "text" | "number"}) — Two-column key/value rows (left label, right value). size 'default' supports optional header and footer rows; rightVariant 'number' uses tabular numbers.
+ListBlock(items: ListItem[], variant?: "number" | "image", size?: "default" | "small") — A list of items with number or image indicators. Each item can optionally have an action. size small renders a compact list.
+ListItem(title: string, subtitle?: string, image?: {src: string, alt: string}, actionLabel?: string, action?: ActionExpression) — Item in a ListBlock — displays a title with an optional subtitle and image. When action is provided, the item becomes clickable.
+Steps(items: StepsItem[]) — Step-by-step guide
+StepsItem(title: string, details: string) — title and details text for one step
+- Status label: Tag("Open", null, "sm", "warning")
+
+### Controls and forms
+Button(label: string, action?: ActionExpression, variant?: "primary" | "secondary" | "tertiary", type?: "normal" | "destructive", size?: "extra-small" | "small" | "medium" | "large") — Clickable button
+Buttons(buttons: Button[], direction?: "row" | "column") — Group of Button components. direction: "row" (default) | "column".
+Toggle(name: string, label: string, value?: $binding<boolean>) — An on/off switch. Bind value to a $variable to use it in expressions or mutations.
+Slider(name: string, variant: "continuous" | "discrete", min: number, max: number, step?: number, defaultValue?: number[], label?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<number[]>) — Numeric slider input; supports continuous and discrete (stepped) variants
+Select(name: string, items: SelectItem[], placeholder?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>, size?: "small" | "medium" | "large")
+SelectItem(value: string, label: string) — Option for Select
+RadioGroup(name: string, items: RadioItem[], defaultValue?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>)
+RadioItem(label: string, description: string, value: string)
+CheckBoxGroup(name: string, items: CheckBoxItem[], rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<Record<string, boolean>>)
+CheckBoxItem(label: string, description: string, name: string, defaultChecked?: boolean)
+Input(name: string, placeholder?: string, type?: "text" | "email" | "password" | "number" | "url", rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>)
+TextArea(name: string, placeholder?: string, rows?: number, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>)
+DatePicker(name: string, mode?: "single" | "range", rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<any>)
+Form(name: string, buttons: Buttons, fields?: FormControl[]) — Form container with fields and explicit action buttons
+FormControl(label: string, input: Input | TextArea | Select | DatePicker | Slider | CheckBoxGroup | RadioGroup | Chips | OptionCards, hint?: string) — Field with label, input component, and optional hint text
 Use these with $variables, Query and Mutation for things no entity card does, like a scene button that sets several devices at once.
+Form(name, buttons, fields): the Buttons come second. Primary buttons check the fields first.
+
+### Charts and tables
+LineChart(labels: string[], series: Series[], variant?: "linear" | "natural" | "step", xLabel?: string, yLabel?: string, height?: number) — Lines over categories; use for trends and continuous data over time
+AreaChart(labels: string[], series: Series[], variant?: "linear" | "natural" | "step", xLabel?: string, yLabel?: string, height?: number) — Filled area under lines; use for cumulative totals or volume trends over time
+BarChart(labels: string[], series: Series[], variant?: "grouped" | "stacked", xLabel?: string, yLabel?: string, height?: number) — Vertical bars; use for comparing values across categories with one or more series
+HorizontalBarChart(labels: string[], series: Series[], variant?: "grouped" | "stacked", xLabel?: string, yLabel?: string) — Horizontal bars; prefer when category labels are long or for ranked lists
+PieChart(labels: string[], values: number[], variant?: "pie" | "donut", appearance?: "circular" | "semiCircular") — Circular slices; use plucked arrays: PieChart(data.categories, data.values)
+Series(category: string, values: number[]) — One data series; use null for a missing value
+Table(columns: Col[]) — Data table — column-oriented. Each Col holds its own data array.
+Col(label: string, data: any, type?: "string" | "number" | "action") — Column definition — holds label + data array
+Charts take column arrays: LineChart(history.labels, [Series("Outside", history.values)], "natural", null, "°C").
+Table is column-oriented: Table([Col("Device", on.rows.name), Col("State", on.rows.state)]).
 
 ## Built-in Functions
 
@@ -94,7 +126,7 @@ Use @-prefixed built-in functions (@Count, @Sum, @Avg, @Min, @Max, @Round) on Qu
 @Each(array: any[], varName: string, template: any) — Evaluate template for each element. varName is the loop variable — use it ONLY inside the template expression (inline). Do NOT create a separate statement for the template.
 @Percent(part: number, total: number, decimals?: number) → number — part / total as a percentage, rounded to decimals (default 0). 0 when total is 0.
 @BrightnessPct(brightness: number) → number — A light's brightness attribute (0-255) as a percentage (0-100).
-@Label(value: string) → string — A state value made readable: "heat_cool" -> "Heat cool".
+@Readable(value: string) → string — A state value made readable: "heat_cool" -> "Heat cool".
 
 Builtins compose — output of one is input to the next:
 `@Count(@Filter(data.rows, "field", "==", "val"))` for KPIs/chart values, `@Round(@Avg(data.rows.score), 1)`, `@Each(data.rows, "item", Comp(item.field))` for per-item rendering.
@@ -285,13 +317,13 @@ Example — "movie night in the living room":
 root = Panel("Movie night", [scene, lights, screen], "Living Room")
 scene = Section("One tap", [summary, dimmer, startBtn], "mdi:movie-open")
 living = Query("ha_states", {area: "living_room", domain: "light"}, {rows: []})
-summary = Text(@Count(@Filter(living.rows, "state", "==", "on")) + " lights on", "secondary")
-$dim = 15
-dimmer = Slider("dim", 0, 100, 5, "Movie brightness", "%", $dim)
+summary = TextContent(@Count(@Filter(living.rows, "state", "==", "on")) + " lights on", "small")
+$dim = [15]
+dimmer = Slider("dim", "continuous", 0, 100, 5, [15], "Movie brightness (%)", null, $dim)
 startBtn = Button("Start movie", Action([@Run(dimLights), @Run(ceilingOff), @Notify("Enjoy the movie")]), "primary")
 lights = Section("Lights", [Tile("light.living_room_lamp"), Tile("light.ceiling")], "mdi:lightbulb-group")
 screen = Section("Screen", [MediaPlayer("media_player.tv")], "mdi:television")
-dimLights = Mutation("ha_call_service", {domain: "light", service: "turn_on", entity_id: "light.living_room_lamp", data: {brightness_pct: $dim}})
+dimLights = Mutation("ha_call_service", {domain: "light", service: "turn_on", entity_id: "light.living_room_lamp", data: {brightness_pct: $dim[0]}})
 ceilingOff = Mutation("ha_call_service", {domain: "light", service: "turn_off", entity_id: "light.ceiling"})
 
 Example — "how warm is it?":
@@ -301,13 +333,13 @@ outside = Query("ha_state", {entity_id: "sensor.outside"}, {value: 0})
 history = Query("ha_history", {entity_id: "sensor.outside", hours: 24}, {labels: [], values: [], avg: 0})
 stats = Grid([Stat("Outside now", outside.value, "°C"), Stat("24 h average", history.avg, "°C")], 2)
 dials = Grid([Thermostat("climate.living_room"), Thermostat("climate.bedroom")], 2)
-trend = Section("Last 24 hours", [LineChart(history.labels, [Series("Outside", history.values)], "°C")], "mdi:chart-line")
+trend = Section("Last 24 hours", [LineChart(history.labels, [Series("Outside", history.values)], "natural", null, "°C")], "mdi:chart-line")
 
 Example — "which lights are on?":
 
 root = Panel("Lights on", [status, list, offBtn])
 on = Query("ha_states", {domain: "light", state: "on"}, {rows: []})
-status = Callout(@Count(on.rows) > 0 ? "warning" : "success", @Count(on.rows) + " lights on")
+status = Callout(@Count(on.rows) > 0 ? "warning" : "success", @Count(on.rows) + " lights on", "Tap a tile to switch one off.")
 list = Grid(@Each(on.rows, "l", Tile(l.entity_id, l.name, [])), 2)
 offBtn = Button("Turn them off", Action([@Run(allOff), @Run(on)]), "primary")
 allOff = Mutation("ha_call_service", {domain: "light", service: "turn_off", entity_id: on.rows.entity_id})
@@ -317,13 +349,13 @@ Example — "movie night in the living room":
 root = Panel("Movie night", [scene, lights, screen], "Living Room")
 scene = Section("One tap", [summary, dimmer, startBtn], "mdi:movie-open")
 living = Query("ha_states", {area: "living_room", domain: "light"}, {rows: []})
-summary = Text(@Count(@Filter(living.rows, "state", "==", "on")) + " lights on", "secondary")
-$dim = 15
-dimmer = Slider("dim", 0, 100, 5, "Movie brightness", "%", $dim)
+summary = TextContent(@Count(@Filter(living.rows, "state", "==", "on")) + " lights on", "small")
+$dim = [15]
+dimmer = Slider("dim", "continuous", 0, 100, 5, [15], "Movie brightness (%)", null, $dim)
 startBtn = Button("Start movie", Action([@Run(dimLights), @Run(ceilingOff), @Notify("Enjoy the movie")]), "primary")
 lights = Section("Lights", [Tile("light.living_room_lamp"), Tile("light.ceiling")], "mdi:lightbulb-group")
 screen = Section("Screen", [MediaPlayer("media_player.tv")], "mdi:television")
-dimLights = Mutation("ha_call_service", {domain: "light", service: "turn_on", entity_id: "light.living_room_lamp", data: {brightness_pct: $dim}})
+dimLights = Mutation("ha_call_service", {domain: "light", service: "turn_on", entity_id: "light.living_room_lamp", data: {brightness_pct: $dim[0]}})
 ceilingOff = Mutation("ha_call_service", {domain: "light", service: "turn_off", entity_id: "light.ceiling"})
 
 Example — "how warm is it?":
@@ -333,13 +365,13 @@ outside = Query("ha_state", {entity_id: "sensor.outside"}, {value: 0})
 history = Query("ha_history", {entity_id: "sensor.outside", hours: 24}, {labels: [], values: [], avg: 0})
 stats = Grid([Stat("Outside now", outside.value, "°C"), Stat("24 h average", history.avg, "°C")], 2)
 dials = Grid([Thermostat("climate.living_room"), Thermostat("climate.bedroom")], 2)
-trend = Section("Last 24 hours", [LineChart(history.labels, [Series("Outside", history.values)], "°C")], "mdi:chart-line")
+trend = Section("Last 24 hours", [LineChart(history.labels, [Series("Outside", history.values)], "natural", null, "°C")], "mdi:chart-line")
 
 Example — "which lights are on?":
 
 root = Panel("Lights on", [status, list, offBtn])
 on = Query("ha_states", {domain: "light", state: "on"}, {rows: []})
-status = Callout(@Count(on.rows) > 0 ? "warning" : "success", @Count(on.rows) + " lights on")
+status = Callout(@Count(on.rows) > 0 ? "warning" : "success", @Count(on.rows) + " lights on", "Tap a tile to switch one off.")
 list = Grid(@Each(on.rows, "l", Tile(l.entity_id, l.name, [])), 2)
 offBtn = Button("Turn them off", Action([@Run(allOff), @Run(on)]), "primary")
 allOff = Mutation("ha_call_service", {domain: "light", service: "turn_off", entity_id: on.rows.entity_id})
@@ -386,3 +418,4 @@ Before finishing, walk your output and verify:
 - Write root first, then sections, then their children, then queries and mutations, so the panel builds up while it streams.
 - Tile features must suit the entity's domain; when unsure leave features out.
 - Icons are mdi: names, e.g. mdi:sofa, mdi:lightbulb-group, mdi:thermostat.
+- A Slider's value is a list: declare $dim = [15], bind it as the last argument, and read the number as $dim[0].

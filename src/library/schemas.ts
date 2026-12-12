@@ -1,10 +1,11 @@
 /**
- * The Home Assistant component library: names, prop schemas (positional order = key order),
- * descriptions, functions and actions. No renderers here, so the system prompt is generated from
- * this file in Node (scripts/build-prompt.ts) and the card attaches its Lit renderers to the same
- * definitions (src/library/index.ts).
+ * The Home Assistant components: names, prop schemas (positional order = key order), descriptions,
+ * functions and actions. They sit on top of the 82 standard OpenUI components
+ * (src/standard/schemas.generated.ts, same schemas as @openuidev/react-ui). No renderers here, so
+ * the system prompts are generated in Node (scripts/build-prompt.ts) and the card attaches its Lit
+ * renderers to the same definitions (src/library/index.ts).
  */
-import { action, defineAction, defineFunction } from "@openuidev/lang-core";
+import { defineAction, defineFunction } from "@openuidev/lang-core";
 import { reactive } from "@openuidev/lang-core/runtime";
 import { z } from "zod/v4";
 
@@ -12,21 +13,6 @@ import { z } from "zod/v4";
 
 const entityId = z.string().describe("Entity id, e.g. light.kitchen_lights");
 const children = z.array(z.any());
-
-/** Validation rules for form inputs (spec section 5.4). */
-export const rulesSchema = z
-  .object({
-    required: z.boolean().optional(),
-    email: z.boolean().optional(),
-    url: z.boolean().optional(),
-    numeric: z.boolean().optional(),
-    min: z.number().optional(),
-    max: z.number().optional(),
-    minLength: z.number().optional(),
-    maxLength: z.number().optional(),
-    pattern: z.string().optional(),
-  })
-  .optional();
 
 /** Tile card feature types (https://www.home-assistant.io/dashboards/features/). */
 export const TILE_FEATURES = [
@@ -71,30 +57,8 @@ const def = (name: string, props: z.ZodObject<any>, description: string): Compon
   description,
 });
 
-export const SelectItemDef = def(
-  "SelectItem",
-  z.object({ value: z.string(), label: z.string() }),
-  "One option of a Select.",
-);
-export const SeriesDef = def(
-  "Series",
-  z.object({ name: z.string(), values: z.array(z.number()) }),
-  "One named data series for BarChart or LineChart.",
-);
-
-// Placeholder refs are created by defineComponent; these schemas are reused there, so a slot
-// that takes only SelectItem or Series refers to the same schema objects.
-const selectItemRef = SelectItemDef.props;
-const seriesRef = SeriesDef.props;
-
-export const FormControlDef = def(
-  "FormControl",
-  z.object({ label: z.string(), input: z.any(), hint: z.string().optional() }),
-  "A labelled form field: wraps one Input, Select, Toggle or Slider.",
-);
-
 export const COMPONENT_DEFS: ComponentDef[] = [
-  // Layout and text
+  // Panel layout
   def(
     "Panel",
     z.object({ title: z.string(), children, subtitle: z.string().optional() }),
@@ -111,38 +75,28 @@ export const COMPONENT_DEFS: ComponentDef[] = [
     "Children side by side in equal columns (1-4); wraps on narrow screens.",
   ),
   def(
-    "Stack",
-    z.object({ children, direction: z.enum(["vertical", "horizontal"]).optional() }),
-    "Children in one column (default) or one row.",
-  ),
-  def(
     "Heading",
     z.object({ text: z.string(), subtitle: z.string().optional(), icon: z.string().optional() }),
     "A native Home Assistant heading.",
   ),
   def(
-    "Text",
+    "Stat",
     z.object({
-      text: z.string(),
-      variant: z.enum(["body", "secondary", "title", "caption"]).optional(),
+      label: z.string(),
+      value: z.any(),
+      unit: z.string().optional(),
+      tone: z.enum(["neutral", "good", "warn", "bad"]).optional(),
     }),
-    "Plain text. Numbers and expressions are fine: Text(\"Average \" + @Round(avg, 1)).",
+    "A big number with a label, for values computed from queries.",
   ),
-  def("Markdown", z.object({ content: z.string() }), "Markdown text (native markdown card)."),
   def(
-    "Callout",
+    "Toggle",
     z.object({
-      variant: z.enum(["info", "success", "warning", "error"]),
-      text: z.string(),
-      title: z.string().optional(),
+      name: z.string(),
+      label: z.string(),
+      value: reactive(z.boolean().optional()),
     }),
-    "A highlighted note, tip or warning.",
-  ),
-  def("Divider", z.object({}), "A thin separator line."),
-  def(
-    "Chip",
-    z.object({ text: z.string(), tone: z.enum(["neutral", "good", "warn", "bad"]).optional() }),
-    "A small status label.",
+    "An on/off switch. Bind value to a $variable to use it in expressions or mutations.",
   ),
   // Native Home Assistant entity cards (live state, tap to control)
   def(
@@ -222,104 +176,15 @@ export const COMPONENT_DEFS: ComponentDef[] = [
     z.object({ area: z.string().describe("Area id, e.g. living_room") }),
     "Native area card: a room summary with its sensors and quick toggles.",
   ),
-  // Controls bound to OpenUI state, queries and mutations
-  def(
-    "Button",
-    z.object({
-      label: z.string(),
-      action: action().optional(),
-      variant: z.enum(["primary", "secondary", "danger"]).optional(),
-    }),
-    "A button that runs an action: @Run(mutation), @Set, @Reset, @ToAssistant, @OpenUrl, " +
-      "@MoreInfo, @Navigate, @Notify, or Action([...]) for several. Without an action it asks " +
-      "the assistant with its label. Inside a Form, primary buttons check the fields first.",
-  ),
-  def("Buttons", z.object({ buttons: z.array(z.any()) }), "Buttons in a row."),
-  def(
-    "Toggle",
-    z.object({
-      name: z.string(),
-      label: z.string(),
-      value: reactive(z.boolean().optional()),
-    }),
-    "An on/off switch. Bind value to a $variable to use it in expressions or mutations.",
-  ),
-  def(
-    "Slider",
-    z.object({
-      name: z.string(),
-      min: z.number(),
-      max: z.number(),
-      step: z.number().optional(),
-      label: z.string().optional(),
-      unit: z.string().optional(),
-      value: reactive(z.number().optional()),
-    }),
-    "A slider. Bind value to a $variable, e.g. a brightness for a Mutation.",
-  ),
-  def(
-    "Input",
-    z.object({
-      name: z.string(),
-      placeholder: z.string().optional(),
-      type: z.enum(["text", "number", "email", "url", "password"]).optional(),
-      rules: rulesSchema,
-      value: reactive(z.string().optional()),
-    }),
-    "A text field with optional validation rules.",
-  ),
-  def(
-    "Select",
-    z.object({
-      name: z.string(),
-      items: z.array(selectItemRef),
-      placeholder: z.string().optional(),
-      rules: rulesSchema,
-      value: reactive(z.string().optional()),
-    }),
-    "A dropdown of SelectItem options.",
-  ),
-  SelectItemDef,
-  def(
-    "Form",
-    z.object({ name: z.string(), fields: z.array(FormControlDef.props), buttons: z.any().optional() }),
-    "A form: FormControl fields and a Buttons row. Values are validated and sent with actions.",
-  ),
-  FormControlDef,
-  def(
-    "Stat",
-    z.object({
-      label: z.string(),
-      value: z.any(),
-      unit: z.string().optional(),
-      tone: z.enum(["neutral", "good", "warn", "bad"]).optional(),
-    }),
-    "A big number with a label, for values computed from queries.",
-  ),
-  def(
-    "BarChart",
-    z.object({ labels: z.array(z.string()), series: z.array(seriesRef), unit: z.string().optional() }),
-    "A bar chart of numbers you computed or got from a Query.",
-  ),
-  def(
-    "LineChart",
-    z.object({ labels: z.array(z.string()), series: z.array(seriesRef), unit: z.string().optional() }),
-    "A line chart of numbers you computed or got from a Query.",
-  ),
-  SeriesDef,
-  def(
-    "Table",
-    z.object({ columns: z.array(z.string()), rows: z.array(z.array(z.any())) }),
-    "A table: column titles and rows (lists of cells; a cell may be a component).",
-  ),
 ];
 
 export const ROOT = "Panel";
 
+/** Groups of the Home Assistant components (the standard ones keep react-ui's groups). */
 export const COMPONENT_GROUPS = [
   {
-    name: "Layout and text",
-    components: ["Panel", "Section", "Grid", "Stack", "Heading", "Text", "Markdown", "Callout", "Divider", "Chip"],
+    name: "Home Assistant layout",
+    components: ["Panel", "Section", "Grid", "Heading", "Stat", "Toggle"],
     notes: ["Panel is the root. Use Section to group devices by room or purpose."],
   },
   {
@@ -342,28 +207,6 @@ export const COMPONENT_GROUPS = [
     notes: [
       "These are Home Assistant's own cards: they show live state and control the device themselves.",
       "Prefer Tile for most devices. Use only entity ids from the home list.",
-    ],
-  },
-  {
-    name: "Controls, data and forms",
-    components: [
-      "Button",
-      "Buttons",
-      "Toggle",
-      "Slider",
-      "Input",
-      "Select",
-      "SelectItem",
-      "Form",
-      "FormControl",
-      "Stat",
-      "BarChart",
-      "LineChart",
-      "Series",
-      "Table",
-    ],
-    notes: [
-      "Use these with $variables, Query and Mutation for things no entity card does, like a scene button that sets several devices at once.",
     ],
   },
 ];
@@ -390,7 +233,7 @@ export const FUNCTIONS = [
     fn: ({ brightness }) => Math.round((Math.max(0, Math.min(255, brightness)) / 255) * 100),
   }),
   defineFunction({
-    name: "Label",
+    name: "Readable",
     description: 'A state value made readable: "heat_cool" -> "Heat cool".',
     params: z.object({ value: z.string() }),
     returns: z.string(),

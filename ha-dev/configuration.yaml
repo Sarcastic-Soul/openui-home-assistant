@@ -54,6 +54,19 @@ input_boolean:
 # Fake lights, climate, media players, covers, fans and sensors.
 demo:
 
+# The demo sensors never change, so a history chart of them is a flat line. This one swings a
+# few degrees every 20 minutes, so the climate panel's "last hour" chart has a curve to show.
+template:
+  - sensor:
+      - name: Garden temperature
+        unique_id: openui_demo_garden_temperature
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        state: >
+          {% set m = now().hour * 60 + now().minute %}
+          {{ (13.5 + 3.2 * sin(m / 20 * 2 * pi) + 0.9 * sin(m / 7 * 2 * pi)) | round(1) }}
+
 logger:
   default: warning
   logs:

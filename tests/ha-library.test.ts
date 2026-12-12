@@ -115,7 +115,7 @@ describe("movie night", () => {
     let duringStream = 0;
     await stream(surface, replay("movie-night"), () => (duringStream += hass.ws.length));
     expect(duringStream).toBe(0);
-    expect(q(surface, "p.text")?.textContent).toContain("2 of 2 living room lights are on");
+    expect(q(surface, "p.text-content")?.textContent).toContain("2 of 2 living room lights are on");
     surface.remove();
   });
 
@@ -126,7 +126,7 @@ describe("movie night", () => {
     range.value = "40";
     range.dispatchEvent(new Event("input"));
     await settle(surface);
-    expect(surface.view!.store.get("$dim")).toBe(40);
+    expect(surface.view!.store.get("$dim")).toEqual([40]);
     expect(q(surface, ".slider output")?.textContent).toContain("40");
     const start = qa(surface, "button.btn").find((b) => b.textContent?.includes("Start movie"))!;
     start.click();
@@ -173,10 +173,14 @@ describe("climate", () => {
     expect(stats[0]).toContain("15.6");
     expect(stats[2]).toContain("Zones heating");
     expect(stats[2]).toContain("1");
-    expect(q(surface, ".chart polyline")).not.toBeNull();
+    expect(q(surface, ".chart path.line")).not.toBeNull();
+    // Readable y axis: round tick values with the unit as the axis title
+    const ticks = qa(surface, ".chart text.tick").map((t) => t.textContent?.trim());
+    expect(ticks.length).toBeGreaterThan(3);
+    expect(q(surface, ".chart .axis-title")?.textContent).toBe("°C");
     const rows = qa(surface, "tbody tr");
     expect(rows).toHaveLength(3);
-    expect(rows.map((r) => r.querySelector(".chip")?.textContent?.trim())).toContain("Heat cool");
+    expect(rows.map((r) => r.querySelector(".tag")?.textContent?.trim())).toContain("Heat cool");
     const thermostats = nativeCards(surface).filter((c) => (c.config as any).type === "thermostat");
     expect(thermostats.map((c) => (c.config as any).entity)).toEqual(["climate.hvac", "climate.ecobee"]);
     surface.remove();
@@ -261,9 +265,9 @@ describe("edits and errors", () => {
     const { surface, lastErrors } = mount();
     await stream(
       surface,
-      'root = Panel("x", [a, b, c])\na = Text("kept")\nb = PieChart([1, 2])\nc = Tile("light.kitchen_lights", null, ["not-a-feature"])\n',
+      'root = Panel("x", [a, b, c])\na = TextContent("kept")\nb = Donut([1, 2])\nc = Tile("light.kitchen_lights", null, ["not-a-feature"])\n',
     );
-    expect(q(surface, "p.text")?.textContent).toBe("kept");
+    expect(q(surface, "p.text-content")?.textContent).toBe("kept");
     expect(lastErrors().map((e) => e.code).sort()).toEqual(["type-mismatch", "unknown-component"]);
     // The tile renders with the bad feature left out
     const tile = nativeCards(surface)[0].config as any;
@@ -276,10 +280,10 @@ describe("edits and errors", () => {
       components: {
         override: [
           {
-            ...haLibrary.components.Chip,
+            ...haLibrary.components.Tag,
             component: (ctx: any) => {
               if (ctx.props.text === "boom") throw new Error("boom");
-              return `chip:${ctx.props.text}`;
+              return `tag:${ctx.props.text}`;
             },
           } as any,
         ],
@@ -287,11 +291,11 @@ describe("edits and errors", () => {
     });
     const { surface, lastErrors } = mount();
     surface.library = lib as any;
-    await stream(surface, 'root = Panel("x", [c, t])\nc = Chip($t)\n$t = "fine"\nt = Text("after")\n');
-    expect(surface.renderRoot.textContent).toContain("chip:fine");
+    await stream(surface, 'root = Panel("x", [c, t])\nc = Tag($t)\n$t = "fine"\nt = TextContent("after")\n');
+    expect(surface.renderRoot.textContent).toContain("tag:fine");
     surface.view!.store.set("$t", "boom");
     await settle(surface);
-    expect(surface.renderRoot.textContent).toContain("chip:fine");
+    expect(surface.renderRoot.textContent).toContain("tag:fine");
     expect(surface.renderRoot.textContent).toContain("after");
     expect(lastErrors().map((e) => e.code)).toEqual(["render-error"]);
     surface.remove();

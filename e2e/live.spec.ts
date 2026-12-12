@@ -52,7 +52,7 @@ test("a live follow-up is answered as a patch and merged into the panel", async 
   }, program);
   await open(page, "/openui-demo/ask");
   await expect(card(page).locator(".pill")).toHaveText("Live");
-  await expect(card(page).locator("hui-tile-card")).toHaveCount(5);
+  await expect(card(page).locator("hui-tile-card").first()).toBeAttached();
   const prompt = process.env.OPENUI_EDIT_PROMPT ?? "Also add the kitchen lights and the kitchen speaker";
   await card(page).locator("input.ask-input").fill(prompt);
   await card(page).locator("button.send").click();

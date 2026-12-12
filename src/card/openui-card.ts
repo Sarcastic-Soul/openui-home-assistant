@@ -10,6 +10,10 @@
  *     root = Panel("Hi", [Tile("light.kitchen_lights")])
  *   followups:                 # optional: replay a saved patch when this message is asked
  *     Add the kitchen: movie-night-kitchen
+ *   offline_replays:           # optional: without a Gateway key, these questions play a replay
+ *     Movie night in the living room: movie-night
+ *
+ * A `?openui_speed=0.5` query parameter in the page URL slows every replay down (for recordings).
  */
 import { mergeStatements, type ActionEvent, type OpenUIError } from "@openuidev/lang-core";
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
@@ -38,6 +42,8 @@ export interface OpenUICardConfig {
   speed?: number;
   show_code?: boolean;
   followups?: Record<string, string>;
+  /** Questions that play a saved replay when live answers are not set up (no Gateway key). */
+  offline_replays?: Record<string, string>;
   /** Keep the last panel across page loads (default true). */
   persist?: boolean;
 }
@@ -49,6 +55,22 @@ interface Info {
 }
 
 const LIVE_TOOLS = new Set(["ha_states", "ha_state"]);
+
+/** The configured replay speed, or ?openui_speed=0.5 from the page URL (slower, for recordings). */
+export function replaySpeed(configured: number | undefined): number {
+  let fromUrl = Number.NaN;
+  try {
+    fromUrl = Number(new URLSearchParams(location.search).get("openui_speed") ?? Number.NaN);
+  } catch {
+    // no location (tests)
+  }
+  const speed = Number.isFinite(fromUrl) && fromUrl > 0 ? fromUrl : (configured ?? 1);
+  return Math.min(Math.max(speed, 0.05), 50);
+}
+
+/** Does this card ever show chips under the input? Then that row keeps its height. */
+const reservesRow = (c: OpenUICardConfig) =>
+  !!(c.suggestions?.length || Object.keys(c.followups ?? {}).length);
 
 function fire(node: EventTarget, type: string, detail: unknown) {
   node.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
@@ -65,6 +87,7 @@ export class OpenUICard extends LitElement {
     _info: { state: true },
     _edit: { state: true },
     _asked: { state: true },
+    _note: { state: true },
   };
 
   private _config!: OpenUICardConfig;
@@ -77,6 +100,8 @@ export class OpenUICard extends LitElement {
   private _info: Info | null = null;
   private _edit = true;
   private _asked = "";
+  /** A friendly note (not an error), e.g. live answers need a key. */
+  private _note = "";
   private cancel: (() => void) | null = null;
   private tools: HaTools = createHaTools(() => this._hass);
   /** The latest state (saved with the panel). */
@@ -202,6 +227,7 @@ export class OpenUICard extends LitElement {
     const base = source.base ?? "";
     let text = "";
     this._error = "";
+    this._note = "";
     this._asked = source.prompt;
     this._streaming = true;
     if (!base) {
@@ -233,7 +259,7 @@ export class OpenUICard extends LitElement {
         this.cancel = null;
       },
     };
-    const speed = this._config.speed ?? 1;
+    const speed = replaySpeed(this._config.speed);
     if (source.local != null) this.cancel = streamLocal(source.local, handlers, speed);
     else if (!this._hass) handlers.onError("Home Assistant is not connected yet");
     else
@@ -251,8 +277,17 @@ export class OpenUICard extends LitElement {
     const edit = (forceEdit ?? this._edit) && !!this._response.trim();
     const base = edit ? this._response : "";
     const followup = this._config.followups?.[text];
-    if (followup) this.play({ replay: followup, prompt: text, base });
-    else this.play({ prompt: text, base });
+    if (followup) return this.play({ replay: followup, prompt: text, base });
+    if (this._info && !this._info.live) {
+      // No Gateway key: a known question plays its saved answer, anything else gets a note
+      const saved = this._config.offline_replays?.[text];
+      if (saved) return this.play({ replay: saved, prompt: text });
+      this._note =
+        "Live answers need an OpenUI Gateway key (Settings > Devices & services > OpenUI > Configure). " +
+        "Until then, the suggestions play saved answers.";
+      return;
+    }
+    this.play({ prompt: text, base });
   }
 
   private stop() {
@@ -418,26 +453,29 @@ export class OpenUICard extends LitElement {
           ? html`<button type="button" class="send" aria-label="Stop" @click=${this.stop}>${this.icon(stopIcon)}</button>`
           : html`<button type="submit" class="send" aria-label="Send">${this.icon(sendIcon)}</button>`}
       </form>
-      <div class="below-ask">
+      <div class="below-ask ${reservesRow(c) ? "reserved" : ""}">
         ${hasPanel
           ? html`<label class="edit-toggle">
               <input type="checkbox" .checked=${this._edit} @change=${(e: Event) => (this._edit = (e.target as HTMLInputElement).checked)} />
               Change this panel
             </label>`
           : nothing}
-        ${!this._streaming && (!hasPanel || this._edit === false)
+        ${!hasPanel || this._edit === false
           ? (c.suggestions ?? []).map(
-              (s) => html`<button class="suggestion" @click=${() => this.ask(s, false)}>${s}</button>`,
+              (s) =>
+                html`<button class="suggestion" ?disabled=${this._streaming} @click=${() => this.ask(s, false)}>${s}</button>`,
             )
           : nothing}
-        ${!this._streaming && hasPanel && this._edit
+        ${hasPanel && this._edit
           ? Object.keys(c.followups ?? {}).map(
-              (s) => html`<button class="suggestion" @click=${() => this.ask(s, true)}>${s}</button>`,
+              (s) =>
+                html`<button class="suggestion" ?disabled=${this._streaming} @click=${() => this.ask(s, true)}>${s}</button>`,
             )
           : nothing}
         ${this._asked ? html`<span class="asked">${this._asked.split("\n")[0]}</span>` : nothing}
       </div>
       ${this._error ? html`<div class="error" role="alert">${this._error}</div>` : nothing}
+      ${this._note ? html`<div class="note" role="status">${this._note}</div>` : nothing}
       <div class="body ${this._showCode ? "with-code" : ""}">
         ${keyed(
           this.message,
@@ -446,6 +484,7 @@ export class OpenUICard extends LitElement {
             .response=${this._response || null}
             .streaming=${this._streaming}
             .hass=${this._hass}
+            .dark=${Boolean(this._hass?.themes?.darkMode)}
             .tools=${this.tools}
             .initialState=${this.restored}
             .onAction=${this.onAction}
@@ -584,8 +623,12 @@ export class OpenUICard extends LitElement {
       align-items: center;
       min-height: 0;
     }
-    .below-ask:empty {
+    .below-ask:empty:not(.reserved) {
       display: none;
+    }
+    /* Chips come and go while answers stream: keep their row's height so the panel never jumps */
+    .below-ask.reserved {
+      min-height: 32px;
     }
     .suggestion {
       font: inherit;
@@ -597,9 +640,13 @@ export class OpenUICard extends LitElement {
       color: var(--primary-text-color);
       cursor: pointer;
     }
-    .suggestion:hover {
+    .suggestion:hover:not(:disabled) {
       border-color: var(--primary-color);
       color: var(--primary-color);
+    }
+    .suggestion:disabled {
+      opacity: 0.5;
+      cursor: default;
     }
     .edit-toggle {
       display: inline-flex;
@@ -627,6 +674,13 @@ export class OpenUICard extends LitElement {
       background: color-mix(in srgb, var(--error-color, #db4437) 10%, transparent);
       white-space: pre-wrap;
     }
+    .note {
+      padding: 10px 14px;
+      border-radius: var(--ha-card-border-radius, 12px);
+      font-size: 14px;
+      color: var(--primary-text-color);
+      background: color-mix(in srgb, var(--info-color, #039be5) 10%, transparent);
+    }
     .body.with-code {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
@@ -634,7 +688,14 @@ export class OpenUICard extends LitElement {
       align-items: start;
     }
     @media (max-width: 900px) {
-      .body.with-code {
+      .note {
+      padding: 10px 14px;
+      border-radius: var(--ha-card-border-radius, 12px);
+      font-size: 14px;
+      color: var(--primary-text-color);
+      background: color-mix(in srgb, var(--info-color, #039be5) 10%, transparent);
+    }
+    .body.with-code {
         grid-template-columns: minmax(0, 1fr);
       }
     }

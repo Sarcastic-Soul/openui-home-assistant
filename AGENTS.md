@@ -6,10 +6,13 @@ streams model answers or saved replays to it over HA's websocket. See README.md 
 
 ## Layout
 
-- `src/library/schemas.ts`: the component library (zod schemas, descriptions, functions, actions).
-  Prop order is the positional order in programs: only add props at the end.
+- `src/library/schemas.ts`: the Home Assistant components (zod schemas, descriptions, functions,
+  actions). Prop order is the positional order in programs: only add props at the end.
+- `src/standard/schemas.generated.ts`: the 82 standard `openuiLibrary` schemas, generated from
+  `@openuidev/react-ui` by `npm run vendor:standard` (do not edit by hand; `tests/standard.test.ts`
+  checks it still equals upstream). Renderers for them are in `src/render/standard/`.
 - `src/library/build.ts`, `prompt.ts`, `prompt-options.ts`: library assembly and system prompt.
-- `src/render/`: Lit renderers (`components.ts`), HA card configs (`native-configs.ts`), SVG charts,
+- `src/render/`: Lit renderers (`components.ts` for HA, `standard/*.ts` for the standard library), HA card configs (`native-configs.ts`), SVG charts,
   styles (HA theme variables only).
 - `src/card/surface.ts`: `<openui-surface>`, the Lit wiring of `createRendererRuntime`
   (willUpdate=render, first updated=subscribe+mount, later updated=commit, disconnect=unmount).
@@ -19,7 +22,9 @@ streams model answers or saved replays to it over HA's websocket. See README.md 
 - `custom_components/openui/`: integration. `frontend/openui-card.js` and `prompt/*.txt` are build
   output and are committed (HACS installs from the repo). `replays/*.oui` are saved programs.
 - `tests/`: Vitest (happy-dom). `tests/conformance.test.ts` runs the copied spec fixtures through
-  `<openui-surface>`. `tests_py/`: pytest for the HA-free Python modules. `e2e/`: Playwright.
+  `<openui-surface>`. `tests_py/`: pytest for the HA-free Python modules. `tests_ha/`: config flow
+  and websocket tests in Home Assistant's own test harness (`npm run test:ha:setup` once, then
+  `npm run test:ha`; uses `.venv/`, gitignored). `e2e/`: Playwright.
 
 ## Commands
 
@@ -34,10 +39,13 @@ streams model answers or saved replays to it over HA's websocket. See README.md 
 ## Rules
 
 - Never print, copy or commit API keys. The Gateway key lives in the HA config entry, or comes
-  from the `THESYS_API_KEY` env var in the container. `.ha-test/credentials.json` is a throwaway
+  from the `THESYS_API_KEY` env var in the container (`ha:up` reads it from the environment or the
+  gitignored `.env`, see `.env.example`). Scripts never read anything outside this repo. `.ha-test/credentials.json` is a throwaway
   local login; it is gitignored and must stay so.
 - Model calls are rationed: build and test with replays and hand-written programs.
 - Use the official runtime (`@openuidev/lang-core/runtime`); do not reimplement the language.
 - Styles use HA theme variables only. Icons in the card chrome are Phosphor; entity icons are HA's.
-- Chrome for Playwright: `/usr/bin/google-chrome` with `--no-sandbox` (set in playwright.config.ts).
+- Playwright uses its bundled Chromium (`npx playwright install chromium`); set
+  `PLAYWRIGHT_CHROME_PATH` to use another Chrome binary.
+- Scratch files go in `.scratch/` (gitignored).
 - Plain English in docs. No CLAUDE.md files.

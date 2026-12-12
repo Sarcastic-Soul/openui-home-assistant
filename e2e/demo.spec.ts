@@ -8,6 +8,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { card, HA_URL, signIn } from "./ha-page";
 import { resetHome, state, waitFor } from "./home";
 
+// DEMO_SPEED=0.5 plays every replay at half speed, for a calmer recording
+const SPEED = process.env.DEMO_SPEED ? `?openui_speed=${process.env.DEMO_SPEED}` : "";
+
 test.skip(process.env.DEMO !== "1", "the demo runs only with DEMO=1");
 test.use({ viewport: { width: 1280, height: 800 }, video: { mode: "on", size: { width: 1280, height: 800 } } });
 
@@ -23,7 +26,7 @@ test("demo scenario", async ({ page, context }) => {
   test.setTimeout(180_000);
   await signIn(context);
   await resetHome();
-  await page.goto(`${HA_URL}/openui-demo/replay`);
+  await page.goto(`${HA_URL}/openui-demo/replay${SPEED}`);
   // 1. The panel streams in, with the OpenUI Lang beside it
   await card(page).locator('button[aria-label="Show the OpenUI Lang"]').click();
   await card(page).locator('button[aria-label="Play again"]').click();
@@ -52,13 +55,13 @@ test("demo scenario", async ({ page, context }) => {
   await card(page).locator("hui-heading-card").filter({ hasText: "Snack run" }).scrollIntoViewIfNeeded();
   await pause(page, 2500);
   // 5. Climate: queries feed stats, a chart and a table next to native thermostats
-  await page.goto(`${HA_URL}/openui-demo/climate`);
+  await page.goto(`${HA_URL}/openui-demo/climate${SPEED}`);
   await streamDone(page);
   await pause(page, 1500);
   await page.mouse.wheel(0, 500);
   await pause(page, 2000);
   // 6. Bedtime: @Each lists what is on; one button turns it all off
-  await page.goto(`${HA_URL}/openui-demo/bedtime`);
+  await page.goto(`${HA_URL}/openui-demo/bedtime${SPEED}`);
   await streamDone(page);
   await pause(page, 1500);
   await card(page).locator("button.btn", { hasText: "Turn all off" }).click();
@@ -66,7 +69,7 @@ test("demo scenario", async ({ page, context }) => {
   await pause(page, 2500);
   // 7. Every component, in the dark theme the user picked
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto(`${HA_URL}/openui-demo/showcase`);
+  await page.goto(`${HA_URL}/openui-demo/showcase${SPEED}`);
   await streamDone(page);
   await pause(page, 1500);
   for (let i = 0; i < 6; i++) {

@@ -1,6 +1,6 @@
 {
   "name": "openui-home-assistant",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Render streamed OpenUI Lang as native Home Assistant dashboard UI: real tiles, toggles, sliders and graphs that control your devices.",
   "type": "module",
@@ -14,7 +14,10 @@
     "e2e": "playwright test",
     "ha:up": "bash scripts/ha-up.sh",
     "ha:down": "bash scripts/ha-down.sh",
-    "ha:onboard": "tsx scripts/ha-onboard.ts"
+    "ha:onboard": "tsx scripts/ha-onboard.ts",
+    "vendor:standard": "tsx scripts/vendor-standard.ts",
+    "test:ha:setup": "python3 -m venv .venv && .venv/bin/pip install -q pytest-homeassistant-custom-component",
+    "test:ha": ".venv/bin/python -m pytest -q -c tests_ha/pytest.ini tests_ha -p no:cacheprovider"
   },
   "dependencies": {
     "@openuidev/lang-core": "^1.3.0",
@@ -23,10 +26,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@openuidev/react-ui": "0.20.3",
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
     "happy-dom": "^21.0.4",
     "playwright": "^1.66.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",

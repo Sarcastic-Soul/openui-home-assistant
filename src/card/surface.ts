@@ -33,6 +33,21 @@ import {
 import { LitElement, html, nothing, type PropertyValues } from "lit";
 import type { Hass } from "../ha/types";
 import { surfaceStyles } from "../render/styles";
+import { readsAny, scanProgram, type ProgramDeps } from "./deps";
+
+/**
+ * Components that stay drawn while the data they read is loading: containers (their children
+ * decide for themselves), controls and native entity cards (they read live state themselves).
+ */
+const ALWAYS_DRAWN = new Set([
+  "Panel", "Section", "Stack", "Card", "Tabs", "TabItem", "Accordion", "AccordionItem", "Carousel", "Modal",
+  "Form", "FormControl", "Buttons", "Button", "IconButton", "Input", "TextArea", "Select", "Slider", "Toggle",
+  "DatePicker", "CheckBoxGroup", "RadioGroup", "SwitchGroup", "Chips", "OptionCards", "EditableTable",
+  "Tile", "Entities", "Glance", "Badges", "Gauge", "Thermostat", "MediaPlayer", "LightControl", "History",
+  "SensorGraph", "EntityButton", "Weather", "Area",
+]);
+/** Containers whose children come from the data itself (@Each over a Query's rows). */
+const LIST_CONTAINERS = new Set(["Grid", "Stack", "Buttons", "TagBlock", "ListBlock"]);
 
 /** What a component renderer receives. */
 export interface RenderContext<P = Record<string, any>> {
@@ -51,6 +66,8 @@ export interface RenderContext<P = Record<string, any>> {
   form: FormScope | undefined;
   /** Render children inside a form scope. */
   inForm: (name: string, render: () => unknown) => unknown;
+  /** UI-only state of this component (open tab, carousel page), kept across renders. */
+  local: <T>(key: string, initial: T) => [T, (next: T) => void];
 }
 
 export type ComponentRenderer = (ctx: RenderContext<any>) => unknown;
@@ -97,6 +114,8 @@ export class OpenUISurface extends LitElement {
     response: { attribute: false },
     streaming: { type: Boolean },
     hass: { attribute: false },
+    /** Home Assistant is in dark mode: charts use their dark colour steps. */
+    dark: { type: Boolean, reflect: true },
   };
 
   static styles = surfaceStyles;
@@ -105,6 +124,7 @@ export class OpenUISurface extends LitElement {
   response: string | null = null;
   streaming = false;
   hass: Hass | undefined;
+  dark = false;
 
   /** Read live by the runtime. */
   tools: ToolProviderInput | null = null;
@@ -125,6 +145,9 @@ export class OpenUISurface extends LitElement {
   private lastGood = new Map<string, unknown>();
   /** The statement being written while streaming (the text after the last newline). */
   private writing: string | null = null;
+  private deps: ProgramDeps = { reads: new Map(), elements: new Set() };
+  private depsFor: string | null = null;
+  private localState = new Map<string, unknown>();
 
   /** The current view (for tests and the card). */
   get view(): RendererView | null {
@@ -161,6 +184,7 @@ export class OpenUISurface extends LitElement {
     this.forms.clear();
     this.lastGood.clear();
     this.failed.clear();
+    this.localState.clear();
   }
 
   protected willUpdate(_changed: PropertyValues) {
@@ -171,6 +195,38 @@ export class OpenUISurface extends LitElement {
       const tail = this.response.slice(this.response.lastIndexOf("\n") + 1);
       this.writing = /^\s*(\$?\w+)\s*=/.exec(tail)?.[1] ?? null;
     }
+    if (this.response !== this.depsFor) {
+      this.depsFor = this.response;
+      this.deps = scanProgram(this.response, (name) => name in this.library.components);
+    }
+  }
+
+  /**
+   * Is the data this statement reads still on its way? "pending" while a Query it reads has no
+   * result yet (or, while streaming, a value it reads is not written yet); "failed" when the Query
+   * failed, so its default must not pass for real data.
+   */
+  dataState(statement: string, typeName: string): "ready" | "pending" | "failed" {
+    if (!statement || !this.out || ALWAYS_DRAWN.has(typeName)) return "ready";
+    const parsed = this.runtime?.getParseResult();
+    if (!parsed) return "ready";
+    const queries = new Set(parsed.queryStatements.map((q) => q.statementId));
+    const qm = this.out.view.queryManager;
+    const snap = qm.getSnapshot() as { __openui_loading?: string[]; __openui_refetching?: string[] };
+    const read = readsAny(this.deps, statement, queries);
+    if (read.some((id) => this.out!.tree.queryErrors.some((e) => e.statementId === id))) return "failed";
+    const waiting = read.some(
+      (id) =>
+        qm.getResult(id) === null ||
+        (snap.__openui_loading?.includes(id) && !snap.__openui_refetching?.includes(id)),
+    );
+    if (waiting) return "pending";
+    // A value statement it reads is still missing: only for leaves, not for lists of children
+    if (this.out.view.isStreaming && !LIST_CONTAINERS.has(typeName)) {
+      const missing = new Set(parsed.meta.unresolved);
+      if (missing.size && readsAny(this.deps, statement, missing).length) return "pending";
+    }
+    return "ready";
   }
 
   protected updated() {
@@ -238,6 +294,14 @@ export class OpenUISurface extends LitElement {
     if (!def?.component || !this.out) return nothing;
     const id = node.componentId ?? node.statementId ?? node.typeName;
     const statement = (node.componentId ?? node.statementId ?? "").split(".")[0];
+    const isRoot = node === this.out.tree.root;
+    const data = isRoot ? "ready" : this.dataState(statement, node.typeName);
+    if (data === "pending") {
+      return html`<div class="oui wide data-pending" data-type=${node.typeName} aria-busy="true"><span></span></div>`;
+    }
+    if (data === "failed") {
+      return html`<div class="oui wide data-failed" data-type=${node.typeName} role="status">Couldn't load this data</div>`;
+    }
     const ctx: RenderContext = {
       props: node.props,
       node,
@@ -248,6 +312,17 @@ export class OpenUISurface extends LitElement {
       pending: this.writing !== null && statement === this.writing,
       form,
       renderNode: (v) => this.renderValue(v, form),
+      local: <T,>(key: string, initial: T): [T, (next: T) => void] => {
+        const k = `${id}:${key}`;
+        const value = (this.localState.has(k) ? this.localState.get(k) : initial) as T;
+        return [
+          value,
+          (next: T) => {
+            this.localState.set(k, next);
+            this.requestUpdate();
+          },
+        ];
+      },
       inForm: (name, render) => {
         const scope = this.formScope(name);
         const prev = ctx.form;

@@ -48,7 +48,7 @@ def build_messages(
     program: str | None = None,
 ) -> list[dict[str, str]]:
     """Messages for one turn. With `program`, the model answers with a patch (edit mode)."""
-    system = system_prompt.rstrip() + "\n\n" + home_context
+    system = system_prompt.rstrip() + ("\n\n" + home_context if home_context else "")
     if program and program.strip():
         content = (
             "The dashboard currently shows this program:\n```openui-lang\n"

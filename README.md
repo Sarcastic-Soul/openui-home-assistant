@@ -1,14 +1,18 @@
 # OpenUI for Home Assistant
 
+Demo video: coming soon.
+
 **Ask your home in plain words, and a live panel of Home Assistant's own tiles, toggles, sliders and graphs builds up on your dashboard while the answer streams in. Tapping them really controls your devices.**
 
 A [Renderer-track](https://www.openui.com) entry for the Burn The Chat OpenUI buildathon: OpenUI Lang rendered as native Home Assistant dashboard UI.
 
 ![Movie night: the panel builds up while the OpenUI Lang streams in](screenshots/movie-night-code.png)
 
-| Done streaming | Dark theme | Every component |
+| Done streaming | Dark theme | All 82 standard components |
 | --- | --- | --- |
-| ![](screenshots/movie-night.png) | ![](screenshots/movie-night-dark.png) | ![](screenshots/showcase.png) |
+| ![](screenshots/movie-night.png) | ![](screenshots/movie-night-dark.png) | ![](screenshots/standard.png) |
+
+**Coverage: 101 components drawn.** All 82 components of the standard `openuiLibrary` (same names, same prop schemas as `@openuidev/react-ui` 0.20.3), plus 19 Home Assistant components that become Home Assistant's own cards. Conformance: 71 / 71.
 
 ## How it works
 
@@ -24,9 +28,9 @@ custom:openui-card (Lit) ── lang-core renderer runtime ── Home Assistant
   Query  ─► hass.states / history      Mutation ─► hass.callService
 ```
 
-- **The card** (`custom:openui-card`) runs `createRendererRuntime` from `@openuidev/lang-core/runtime` and draws the tree with Lit. Entity components become Home Assistant's own cards, created with `window.loadCardHelpers().createCardElement(...)` exactly as a dashboard creates them (tile with features, thermostat, media control, history graph, gauge, entities, glance, badges, area, weather, markdown, heading...). They get every `hass` update, so they stay live and do their own tapping, toggling and sliding. Layout, text, stats, charts, tables and form controls are plain HTML styled only with your theme's variables, so light, dark and custom themes all apply.
+- **The card** (`custom:openui-card`) runs `createRendererRuntime` from `@openuidev/lang-core/runtime` and draws the tree with Lit. Entity components become Home Assistant's own cards, created with `window.loadCardHelpers().createCardElement(...)` exactly as a dashboard creates them (tile with features, thermostat, media control, history graph, gauge, entities, glance, badges, area, weather, markdown, heading...). They get every `hass` update, so they stay live and do their own tapping, toggling and sliding. Everything else (the 82 standard components: layout, text, charts, tables, forms, cards) is plain HTML and SVG styled only with your theme's variables, so light, dark and custom themes all apply.
 - **The integration** (`custom_components/openui`) stores the OpenUI Gateway key in Home Assistant's config entry, builds the system prompt (generated from the same library the card renders with, plus a compact list of your entities, rooms and states) and streams the answer to the card over Home Assistant's websocket as a subscription (`openui/generate`). Unsubscribing cancels the model call. It also streams saved programs (replays) the same way, with no model call. It serves the card itself and adds it to every page, so there is no dashboard resource to add.
-- **Streaming**: the card renders after every chunk. A tile appears as soon as its entity id is complete; one still being written shows a short placeholder. Queries and mutations wait for the end of the stream, as the spec says. A follow-up ("add the kitchen for snacks") is answered as an edit patch that merges into the panel statement by statement while it streams.
+- **Streaming**: the card renders after every chunk. A tile appears as soon as its entity id is complete; one still being written shows a placeholder the size of the card it will become, so nothing below it jumps. Queries and mutations wait for the end of the stream, as the spec says, and anything that reads a Query (text, stats, charts) shows a skeleton until the real data is in, never the default ("0 of 0 lights"). A Query that fails says "Couldn't load this data" instead of showing its default as if it were real. A follow-up ("add the kitchen for snacks") is answered as an edit patch that merges into the panel statement by statement while it streams.
 
 ## Install
 
@@ -65,7 +69,8 @@ suggestions:
 | `program` | An inline OpenUI Lang program, streamed by the card itself (works even without the integration). |
 | `prompt` | The question shown next to a replay or program. |
 | `followups` | `message: replay-name`: asking that message (or a button's `@ToAssistant` with it) streams that saved patch into the panel. |
-| `speed` | Replay speed (default 1). |
+| `speed` | Replay speed (default 1). Add `?openui_speed=0.5` to the page URL to slow every replay on the page, for recording. |
+| `offline_replays` | `question: replay-name`: with no Gateway key, asking that question (or tapping that suggestion) plays the saved answer instead. Other questions get a short note on how to add a key. |
 | `show_code` | Show the OpenUI Lang next to the panel while it streams. |
 | `persist` | Keep the last panel and its state across page loads (default `true`). |
 
@@ -77,39 +82,69 @@ A program the model might write:
 root = Panel("Movie night", [scene, lights, screen], "Living Room")
 scene = Section("One tap", [summary, dimmer, startBtn], "mdi:movie-open")
 living = Query("ha_states", {area: "living_room", domain: "light"}, {rows: []})
-summary = Text(@Count(@Filter(living.rows, "state", "==", "on")) + " lights on", "secondary")
-$dim = 15
-dimmer = Slider("dim", 0, 100, 5, "Movie brightness", "%", $dim)
+summary = TextContent(@Count(@Filter(living.rows, "state", "==", "on")) + " lights on", "small")
+$dim = [15]
+dimmer = Slider("dim", "continuous", 0, 100, 5, [15], "Movie brightness (%)", null, $dim)
 startBtn = Button("Start movie", Action([@Run(dimLights), @Run(ceilingOff), @Notify("Enjoy the movie")]), "primary")
 lights = Section("Lights", [Tile("light.living_room_rgbww_lights"), Tile("light.ceiling_lights")], "mdi:lightbulb-group")
 screen = Section("Screen", [MediaPlayer("media_player.living_room")], "mdi:television")
-dimLights = Mutation("ha_call_service", {domain: "light", service: "turn_on", entity_id: "light.living_room_rgbww_lights", data: {brightness_pct: $dim}})
+dimLights = Mutation("ha_call_service", {domain: "light", service: "turn_on", entity_id: "light.living_room_rgbww_lights", data: {brightness_pct: $dim[0]}})
 ceilingOff = Mutation("ha_call_service", {domain: "light", service: "turn_off", entity_id: "light.ceiling_lights"})
 ```
 
-`custom_components/openui/replays/model-movie-night.oui` is a real answer from `google/gemini-4-hydrogen-free` through Gateway, rendered in [screenshots/live-movie-night-in-the-living-room.png](screenshots/live-movie-night-in-the-living-room.png). Asked "Also add the kitchen lights and the kitchen speaker" next, the model answered with a three-statement patch that the card merged in ([screenshots/live-edit.png](screenshots/live-edit.png)).
+`custom_components/openui/replays/model-movie-night.oui` is a real answer from `google/gemini-4-hydrogen-free` through Gateway with the current prompt (standard `Slider`, `TextContent`), rendered in [screenshots/live-movie-night-in-the-living-room.png](screenshots/live-movie-night-in-the-living-room.png). Asked "Also add the kitchen lights and the kitchen speaker" next, the model answered with a patch that the card merged in ([screenshots/live-edit.png](screenshots/live-edit.png)).
 
 ## The component library
 
-The standard web library (`openuiLibrary`) is built for chat answers: cards of text, charts and forms. A Home Assistant panel is mostly devices, and Home Assistant already has the best UI for each device. So this card has its own library of 37 components that maps straight onto Home Assistant's cards, plus the layout, data and form pieces a panel needs. The prop schemas follow the standard library's shapes where they overlap (`Button(label, action, variant)`, `Input(name, placeholder, type, rules, value)`, `Select(name, items, ...)`, `BarChart(labels, series)`, `Series(name, values)`), so the model writes what it already knows. The system prompt is generated from this library with `generateSystemPrompt` (`npm run build:prompt`), and a test fails if the committed prompt is out of date.
+The library has two parts, and the card draws all of both:
 
-| Group | Component | Drawn as |
+1. **The standard `openuiLibrary`, all 82 components.** The schemas are generated from `@openuidev/react-ui` 0.20.3 by `npm run vendor:standard` into `src/standard/schemas.generated.ts`, and a test checks that names, order, JSON schema, groups and the generated prompt are identical to upstream. So a program written for the standard library (root `Stack`) renders here unchanged. The renderers in `src/render/standard/` draw them with Home Assistant theme variables, or with Home Assistant's own elements where one exists.
+2. **19 Home Assistant components** that become Home Assistant's own cards, plus `Panel`, `Section`, `Grid`, `Stat` and `Toggle` for laying out a home panel.
+
+### Which prompt to use
+
+| Prompt | File | Use it for |
 | --- | --- | --- |
-| Layout and text | `Panel(title, children, subtitle?)` (root) | Title and a responsive grid |
-| | `Section(title, children, icon?)` | Native `heading` card plus a two-column grid, like a sections view |
-| | `Grid(children, columns?)`, `Stack(children, direction?)` | CSS grid / flex |
-| | `Heading(text, subtitle?, icon?)` | Native `heading` card |
-| | `Text(text, variant?)`, `Divider()`, `Chip(text, tone?)`, `Callout(variant, text, title?)` | Themed HTML |
-| | `Markdown(content)` | Native `markdown` card |
-| Entity cards | `Tile(entity, name?, features?, icon?)` | Native `tile` card with [card features](https://www.home-assistant.io/dashboards/features/); a good default feature per domain |
-| | `Entities(entities, title?)`, `Glance(entities, title?)`, `Badges(entities)` | Native `entities`, `glance` cards, entity badges |
-| | `Gauge`, `Thermostat`, `MediaPlayer`, `LightControl`, `SensorGraph`, `History`, `EntityButton`, `Weather`, `Area` | Native `gauge`, `thermostat`, `media-control`, `light`, `sensor`, `history-graph`, `button`, `weather-forecast`, `area` cards |
-| Controls, data, forms | `Button(label, action?, variant?)`, `Buttons(buttons)` | Themed buttons that run any action |
-| | `Toggle(name, label, value?)`, `Slider(name, min, max, step?, label?, unit?, value?)` | Switch and slider, `value` is `$binding` |
-| | `Input(name, placeholder?, type?, rules?, value?)`, `Select(name, items, placeholder?, rules?, value?)`, `SelectItem(value, label)` | Text field and dropdown with validation |
-| | `Form(name, fields, buttons?)`, `FormControl(label, input, hint?)` | Form scope: values grouped under its name, primary buttons validate first |
-| | `Stat(label, value, unit?, tone?)`, `Table(columns, rows)` | Big number, table (cells may be components) |
-| | `BarChart(labels, series, unit?)`, `LineChart(labels, series, unit?)`, `Series(name, values)` | SVG charts in theme colours |
+| **Home** (default) | `prompt/system_prompt.txt` | Questions about your home. Root `Panel`; teaches the 19 Home Assistant components and 41 standard ones that fit a panel (layout, text, forms, charts, tables), plus your entities and rooms. |
+| **Standard** | `prompt/system_prompt_standard.txt` | General answers with no devices (reports, plans, forms). Byte for byte the prompt `openuiLibrary.prompt(openuiPromptOptions)` makes; root `Stack`, all 82 components, no home context. |
+
+Pick it in **Settings > Devices & services > OpenUI > Configure > Prompt**. Either way the card renders every component, so a model (or you, with `program:`) can mix both. The **Standard library** tab of the demo dashboard plays a program written for the standard prompt that uses all 82.
+
+### Standard components and how they are drawn
+
+| Group | Components | Drawn as |
+| --- | --- | --- |
+| Layout | `Stack`, `Card`, `CardHeader`, `Tabs`, `TabItem`, `Accordion`, `AccordionItem`, `Steps`, `StepsItem`, `Carousel`, `Separator`, `Modal` | Flex and grid in theme colours; Tabs with arrow keys; Accordion as `<details>`; Carousel with scroll snap and arrows; Modal as a native `<dialog>` bound to `$state` |
+| Text and content | `TextContent`, `MarkDownRenderer`, `Callout`, `TextCallout`, `Image`, `ImageBlock`, `ImageGallery`, `CodeBlock`, `Label`, `Tag`, `TagBlock`, `EntityList`, `ListBlock`, `ListItem`, `Icon` | Themed HTML; `MarkDownRenderer` is Home Assistant's own `markdown` card; `Icon` is `<ha-icon>` |
+| Charts | `BarChart`, `LineChart`, `AreaChart`, `HorizontalBarChart`, `RadarChart`, `PieChart`, `RadialChart`, `SingleStackedBarChart`, `ScatterChart`, `Series`, `ScatterSeries`, `Point`, `Slice` | SVG with round axis ticks, gridlines, axis titles, a legend for two or more series, hover values, and a fixed colour order checked for colour blindness in light and dark |
+| Tables | `Table`, `Col`, `EditableTable` | HTML tables; `EditableTable` keeps edits locally, counts changes, and saves them into the form |
+| Forms | `Form`, `FormControl`, `Input`, `TextArea`, `Select`, `SelectItem`, `DatePicker`, `Slider`, `CheckBoxGroup`, `CheckBoxItem`, `RadioGroup`, `RadioItem`, `SwitchGroup`, `SwitchItem`, `Chips`, `ChipItem`, `OptionCards`, `OptionCardItem` | Native inputs in theme colours, with the standard validation rules and form scope; `Slider` keeps its value as a list (two thumbs for a range) |
+| Buttons | `Button`, `Buttons`, `IconButton` | Primary, secondary, tertiary and destructive; primary buttons in a form validate first, as in react-ui |
+| Card blocks | `Text`, `BoldText`, `IconText`, `ImageText`, `ImageTextLarge`, `MetricIndicatorInline`, `MetricIndicatorWithStrikethrough`, `SnippetCardBlock`, `SnippetCardItem`, `OverviewCardBlock`, `OverviewCardItem`, `ContextCardBlock`, `ContextCardItem`, `CompositeCardBlock`, `CompositeCardItem`, `VisualCardBlock`, `VisualCardItem` | Clickable cards that send the same item context (`itemIndex`, `itemId`, `itemTitle`) as react-ui |
+
+What is not the same as react-ui (all 82 are drawn; these are the approximations):
+
+- `Icon` and other icon props take Lucide names in the standard prompt. They are mapped to the nearest Material Design icon (`mdi:`) because that is the set Home Assistant ships; an `mdi:` name is used as is, and any other name is tried as the same `mdi:` name (many match; one that does not draws no icon).
+- `DatePicker` uses the browser's date input (two for a range), not react-ui's calendar popover.
+- `MarkDownRenderer` uses Home Assistant's markdown card, so its markdown flavour is Home Assistant's.
+- Charts are this card's own SVG, not Recharts: same props and chart kinds, simpler animation.
+- Images are shown whole (`contain`), never cropped, and only `http(s)`, `data:image/` and site-relative URLs load.
+
+### Home Assistant components
+
+| Component | Drawn as |
+| --- | --- |
+| `Panel(title, children, subtitle?)` (root) | Title and a responsive grid |
+| `Section(title, children, icon?)` | Native `heading` card plus a two-column grid, like a sections view |
+| `Grid(children, columns?)` | CSS grid |
+| `Heading(text, subtitle?, icon?)` | Native `heading` card |
+| `Tile(entity, name?, features?, icon?)` | Native `tile` card with [card features](https://www.home-assistant.io/dashboards/features/); a good default feature per domain |
+| `Entities(entities, title?)`, `Glance(entities, title?)`, `Badges(entities)` | Native `entities`, `glance` cards, entity badges |
+| `Gauge`, `Thermostat`, `MediaPlayer`, `LightControl`, `SensorGraph`, `History`, `EntityButton`, `Weather`, `Area` | Native `gauge`, `thermostat`, `media-control`, `light`, `sensor`, `history-graph`, `button`, `weather-forecast`, `area` cards |
+| `Stat(label, value, unit?, tone?)` | Big number |
+| `Toggle(name, label, value?)` | Switch bound to `$state` |
+
+Both prompts are generated from the library with `generateSystemPrompt` (`npm run build:prompt`), and a test fails if the committed prompts are out of date.
 
 **Tools** (the card's `toolProvider`, a plain function map):
 
@@ -120,7 +155,7 @@ The standard web library (`openuiLibrary`) is built for chat answers: cards of t
 | `ha_history` | `Query` | A numeric entity's recorded history as evenly spaced `labels` and `values`, with `min`, `max`, `avg` (`history/history_during_period`). |
 | `ha_call_service` | `Mutation` | `hass.callService(domain, service, data, {entity_id})`; `entity_id` may be a list (for example a plucked `lights.rows.entity_id`). |
 
-**Functions**: `@Percent(part, total, decimals?)`, `@BrightnessPct(brightness)`, `@Label(value)` ("heat_cool" to "Heat cool").
+**Functions**: `@Percent(part, total, decimals?)`, `@BrightnessPct(brightness)`, `@Readable(value)` ("heat_cool" to "Heat cool"; renamed from `@Label` because the standard library has a `Label` component).
 **Actions**: `@MoreInfo(entity)` opens Home Assistant's own detail dialog, `@Navigate(path)` moves to another HA page, `@Notify(message)` shows HA's toast. `@ToAssistant` asks a follow-up (merged as a patch), `@OpenUrl` opens a tab.
 
 ## Spec coverage
@@ -131,13 +166,15 @@ The standard web library (`openuiLibrary`) is built for chat answers: cards of t
 | Streaming: render per chunk, pending tail, streaming equals batch | yes | conformance `streaming/`; replays test checks a valid render after every chunk; e2e |
 | Expressions, operators, member access and pluck, ternaries | yes | conformance `evaluation/`; replays use `lights.rows.entity_id`, ternary callouts |
 | Built-ins (`@Count`, `@Filter`, `@Sort`, `@Each`, `@Round`, ...) | yes | conformance; climate, bedtime and showcase replays |
-| Custom functions | yes | `@Percent`, `@BrightnessPct`, `@Label`; conformance `@Upper` |
+| Custom functions | yes | `@Percent`, `@BrightnessPct`, `@Readable`; conformance `@Upper` |
 | `$state`, two-way binding, `@Set`, `@Reset` | yes | conformance `state/`; e2e: slider to `$dim` to a mutation, `@Reset` |
 | Forms, form scope, validation rules | yes | conformance `state/*-form-*`, validation; e2e bedtime form |
 | `Query` (with refresh on `$` change and on HA state change), `Mutation`, `@Run` | yes | conformance `actions/`; e2e: buttons call real services |
 | `@ToAssistant`, `@OpenUrl`, custom actions, `Action([...])` | yes | conformance `actions/`; e2e `@Notify`, `@MoreInfo` |
 | Incremental editing (patch merge) | yes | conformance `editing/`; e2e follow-up patch |
 | Error recovery and reporting (drop the smallest piece) | yes | conformance `errors/`; unit tests for unknown component, bad enum, a renderer that throws (last good render kept) |
+| Query loading and failure states | yes | a skeleton while a Query loads (unit test and e2e: never "0 of 0" while streaming), an error box when it fails |
+| Standard library (`openuiLibrary`), 82 components | yes | `tests/standard.test.ts` (schemas and prompt equal upstream), `tests/standard-render.test.ts`, e2e Standard library tab |
 
 ### Conformance results
 
@@ -149,35 +186,43 @@ All OpenUI 1.0 fixtures (`spec/fixtures/1.0`, copied to `tests/fixtures/1.0`) ru
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Unit and conformance (Vitest, happy-dom) | `npm test` | 99 passed |
-| Integration helpers (pytest) | `npm run test:py` | 10 passed |
-| End to end in a real Home Assistant (Playwright, Docker) | `npm run e2e` | 6 passed; the live test (`OPENUI_LIVE=1`) and the demo recording (`DEMO=1`) are skipped by default |
+| Unit and conformance (Vitest, happy-dom) | `npm test` | 114 passed |
+| Integration helpers (pytest, no Home Assistant needed) | `npm run test:py` | 11 passed |
+| Config flow and websocket commands in Home Assistant's own test harness | `npm run test:ha:setup` once, then `npm run test:ha` | 16 passed |
+| End to end in a real Home Assistant (Playwright, Docker) | `npm run e2e` | 8 passed; the live tests (`OPENUI_LIVE=1`) and the demo recording (`DEMO=1`) are skipped by default |
 | Types | `npm run typecheck` | clean |
 
-The end-to-end tests drive a real Home Assistant with the `demo` integration: tap a tile's icon and check the light turned off through the REST API, the tile shows "Off" and the query-driven text changed; move the slider and press "Start movie" and check the brightness, the blinds and HA's toast; merge a follow-up patch; turn all lights off from a `@Each` list; open HA's more-info dialog from `@MoreInfo`; and check that every native card type in the showcase renders with no reported issues.
+The end-to-end tests drive a real Home Assistant with the `demo` integration: tap a tile's icon and check the light turned off through the REST API, the tile shows "Off" and the query-driven text changed; move the slider and press "Start movie" and check the brightness, the blinds and HA's toast; merge a follow-up patch; turn all lights off from a `@Each` list; open HA's more-info dialog from `@MoreInfo`; check that every native card type renders with no reported issues; render the all-82 standard program and open its Modal; play saved answers from the Ask chips with no key; and check that the panel does not move and never shows a Query's default while streaming.
+
+`tests_ha/` uses [pytest-homeassistant-custom-component](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component) (a real Home Assistant core in memory): the config flow (create, single instance, options for key, model and prompt), and the websocket commands (info, replays, a refused replay name, speed limits, no key, a mocked Gateway stream with the home and standard prompts, a Gateway error). `test:ha:setup` installs it into `.venv/` (gitignored, about 650 MB).
 
 ## Run it locally (live and replay demo)
 
-Needs Docker, Node 22+ and Google Chrome at `/usr/bin/google-chrome`.
+Needs Docker and Node 22+. `npm run ha:up` pulls the `ghcr.io/home-assistant/home-assistant:stable` image the first time, about 2.5 GB.
 
 ```bash
 npm install
-npm run build              # prompt + card bundle
+npx playwright install chromium   # the browser the end-to-end tests use
+npm run build              # prompts + card bundle
 npm run ha:up              # Home Assistant on http://localhost:8124 (container openui-home-assistant-ha)
 npm run ha:onboard         # test user, token, OpenUI entry, demo devices put in rooms
 npm test && npm run e2e
 ```
 
-`ha:onboard` writes a throwaway login for this local instance to `.ha-test/credentials.json` (gitignored). Open http://localhost:8124/openui-demo/replay and sign in with the username and password from that file.
+- `npm install` may say that install scripts were blocked (for `@openuidev/lang-core` and `esbuild`). That is fine: lang-core's script only prints a notice, and esbuild gets its binary from its platform package, so the build and tests work without them.
+- The end-to-end tests use Playwright's bundled Chromium. To use another Chrome, set `PLAYWRIGHT_CHROME_PATH=/path/to/chrome`.
+- `ha:onboard` prints the username and writes a throwaway login for this local instance to `.ha-test/credentials.json` (gitignored). To sign in at http://localhost:8124/openui-demo/replay you only need its `username` and `password`; the token and the other fields are for the scripts and tests.
 
-- **Replay mode** (no model call): the **Movie night**, **Climate**, **Bedtime** and **Showcase** tabs of the OpenUI dashboard stream saved programs from `custom_components/openui/replays/`. The play-again button in the card streams it again.
-- **Live mode**: `OPENUI_LIVE=1 npm run ha:up` passes `THESYS_API_KEY` from an env file (`OPENUI_ENV_FILE`, default `../app/.env`) into the container (read by the script, never printed), and the integration uses it when the config entry has no key. Then ask on the **Ask** tab, or run `OPENUI_LIVE=1 npx playwright test e2e/live.spec.ts` (two tests, one model call each: a new panel, and a follow-up patch).
+**Replay mode** (no model call): the **Movie night**, **Climate**, **Bedtime**, **Showcase** and **Standard library** tabs of the OpenUI dashboard stream saved programs from `custom_components/openui/replays/`. On the **Ask** tab with no key, the suggestion chips play saved answers too. The play-again button in the card streams it again.
+
+**Live mode**: copy `.env.example` to `.env` (gitignored) and put your OpenUI Gateway key in `THESYS_API_KEY` (get one in the [Thesys Console](https://console.thesys.dev/keys), API Keys), or export `THESYS_API_KEY` in your shell. Then `OPENUI_LIVE=1 npm run ha:up` passes the key into the container (read by the script, never printed), and the integration uses it when the config entry has no key. Ask on the **Ask** tab, or run `OPENUI_LIVE=1 npx playwright test e2e/live.spec.ts` (two tests, one model call each: a new panel, and a follow-up patch). `OPENUI_ENV_FILE=path/to/file` reads the key from another env file.
+
 - `npx tsx scripts/ha-context.ts` prints the home description the model gets.
 - `npm run ha:down` stops the container.
 
 ## Demo scenario (about a minute)
 
-`DEMO=1 npx playwright test e2e/demo.spec.ts` plays this in Chrome and records `demo-video/**/video.webm` (1280x800). Replays only, no model call.
+`DEMO=1 npx playwright test e2e/demo.spec.ts` plays this in Chromium and records `demo-video/**/video.webm` (1280x800). Replays only, no model call. Add `DEMO_SPEED=0.5` to play every replay at half speed.
 
 1. **Movie night** tab, code view on: the panel builds up section by section while the OpenUI Lang types out beside it. Native tiles, a media card, a slider and buttons.
 2. Tap the **Ceiling** tile's icon: the light goes off, the tile says Off, and "2 of 2 living room lights are on" becomes "1 of 2" (a `Query` following Home Assistant).
@@ -185,7 +230,8 @@ npm test && npm run e2e
 4. Tap the **Add the kitchen for snacks** chip: a patch streams in and a "Snack run" section joins the panel; everything else stays.
 5. **Climate** tab: stats and a line chart from `ha_history`, two native thermostats, a table built with `@Each`.
 6. **Bedtime** tab: a warning lists the lights still on; **Turn all off** sends one service call with every id, and the callout turns green.
-7. **Showcase** tab in the dark theme: one of every component, scrolling.
+7. **Showcase** tab in the dark theme: one of every Home Assistant card, scrolling.
+8. **Standard library** tab: a program written for the standard prompt, all 82 standard components drawn in the Home Assistant theme.
 
 Live variant for the opening shot: with a key set, type "Movie night in the living room" on the **Ask** tab.
 
@@ -196,8 +242,9 @@ Live variant for the opening shot: with a key set, type "Movie night in the livi
 
 ## Development
 
-- `src/library/schemas.ts`: components, functions and actions (schemas only, used for the prompt in Node).
-- `src/render/`: Lit renderers, native card configs, charts, styles.
+- `src/library/schemas.ts`: Home Assistant components, functions and actions (schemas only, used for the prompt in Node).
+- `src/standard/schemas.generated.ts`: the 82 standard schemas, made by `npm run vendor:standard` from `@openuidev/react-ui` (a dev dependency, used only by that script and the tests).
+- `src/render/`: Lit renderers (`components.ts` for Home Assistant, `standard/` for the standard library), native card configs, charts, styles.
 - `src/card/surface.ts`: `<openui-surface>`, the Lit glue for the lang-core renderer runtime (render, mount, commit, subscribe, error containment, form scopes).
 - `src/card/openui-card.ts`: the dashboard card (asking, streaming, edits, actions, persistence).
 - `src/tools/`: the Query/Mutation tools over `hass`.
@@ -206,4 +253,4 @@ Live variant for the opening shot: with a key set, type "Movie night in the livi
 
 ## License
 
-MIT. The conformance fixtures in `tests/fixtures/1.0` are from [thesysdev/openui](https://github.com/thesysdev/openui) (MIT).
+MIT. The conformance fixtures in `tests/fixtures/1.0` and the standard component schemas in `src/standard/schemas.generated.ts` are from [thesysdev/openui](https://github.com/thesysdev/openui) (MIT, Copyright (c) Thesys Inc.).

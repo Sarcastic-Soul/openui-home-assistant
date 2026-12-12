@@ -11,6 +11,8 @@ from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
+    SelectSelector,
+    SelectSelectorConfig,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -20,9 +22,12 @@ from .const import (
     CONF_API_KEY,
     CONF_MAX_ENTITIES,
     CONF_MODEL,
+    CONF_PROMPT_STYLE,
     DEFAULT_MAX_ENTITIES,
     DEFAULT_MODEL,
+    DEFAULT_PROMPT_STYLE,
     DOMAIN,
+    PROMPT_STYLES,
 )
 
 KEY_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
@@ -57,7 +62,7 @@ class OpenUIConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class OpenUIOptionsFlow(OptionsFlow):
-    """Change the model, the key or the context size later."""
+    """Change the model, the key, the context size or the prompt later."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self.config_entry
@@ -78,6 +83,10 @@ class OpenUIOptionsFlow(OptionsFlow):
                     CONF_MAX_ENTITIES,
                     default=entry.options.get(CONF_MAX_ENTITIES, DEFAULT_MAX_ENTITIES),
                 ): NumberSelector(NumberSelectorConfig(min=20, max=1000, step=10)),
+                vol.Optional(
+                    CONF_PROMPT_STYLE,
+                    default=entry.options.get(CONF_PROMPT_STYLE, DEFAULT_PROMPT_STYLE),
+                ): SelectSelector(SelectSelectorConfig(options=PROMPT_STYLES, translation_key=CONF_PROMPT_STYLE)),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

@@ -23,9 +23,11 @@ from .const import (
     CONF_BASE_URL,
     CONF_MAX_ENTITIES,
     CONF_MODEL,
+    CONF_PROMPT_STYLE,
     DEFAULT_BASE_URL,
     DEFAULT_MAX_ENTITIES,
     DEFAULT_MODEL,
+    DEFAULT_PROMPT_STYLE,
     DOMAIN,
     ENV_API_KEY,
     PROMPT_DIR,
@@ -55,6 +57,7 @@ def _settings(hass: HomeAssistant) -> dict[str, Any]:
         "model": options.get(CONF_MODEL) or DEFAULT_MODEL,
         "base_url": options.get(CONF_BASE_URL) or DEFAULT_BASE_URL,
         "max_entities": int(options.get(CONF_MAX_ENTITIES) or DEFAULT_MAX_ENTITIES),
+        "prompt_style": options.get(CONF_PROMPT_STYLE) or DEFAULT_PROMPT_STYLE,
     }
 
 
@@ -123,9 +126,10 @@ def ws_generate(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
             _LOGGER.exception("OpenUI generate failed")
             send({"type": "error", "message": f"OpenUI generate failed: {err}"})
 
+    # The result goes first: the task starts eagerly and may send an event before it yields
+    connection.send_result(msg_id)
     task = hass.async_create_background_task(run(), f"{DOMAIN}_generate_{msg_id}")
     connection.subscriptions[msg_id] = task.cancel
-    connection.send_result(msg_id)
 
 
 async def _replay(name: str, speed: float, send) -> None:
@@ -154,12 +158,18 @@ async def _live(hass: HomeAssistant, msg: dict, send) -> None:
     if not prompt:
         raise GatewayError("Ask something first.", "bad_request", 400)
     program = msg.get("program")
-    prompt_file = PROMPT_DIR / ("system_prompt_edit.txt" if program else "system_prompt.txt")
-    system_prompt = await hass.async_add_executor_job(_read, prompt_file)
-    entities, areas = collect_home(hass)
-    home = format_home_context(entities, areas, settings["max_entities"])
-    messages = build_messages(system_prompt, home, prompt, program)
-    _LOGGER.debug("OpenUI generate: %d entities, edit=%s", len(entities), bool(program))
+    if settings["prompt_style"] == "standard":
+        # The standard web prompt as it is: no home list (it has no Home Assistant components)
+        system_prompt = await hass.async_add_executor_job(_read, PROMPT_DIR / "system_prompt_standard.txt")
+        messages = build_messages(system_prompt, "", prompt, program)
+        _LOGGER.debug("OpenUI generate: standard prompt, edit=%s", bool(program))
+    else:
+        prompt_file = PROMPT_DIR / ("system_prompt_edit.txt" if program else "system_prompt.txt")
+        system_prompt = await hass.async_add_executor_job(_read, prompt_file)
+        entities, areas = collect_home(hass)
+        home = format_home_context(entities, areas, settings["max_entities"])
+        messages = build_messages(system_prompt, home, prompt, program)
+        _LOGGER.debug("OpenUI generate: %d entities, edit=%s", len(entities), bool(program))
     async for delta in stream_chat(
         async_get_clientsession(hass),
         base_url=settings["base_url"],

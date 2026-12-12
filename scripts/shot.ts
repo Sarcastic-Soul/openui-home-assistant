@@ -6,7 +6,8 @@ import { chromium } from "@playwright/test";
 import { open, signIn } from "../e2e/ha-page";
 
 const [path = "/openui-demo/replay", out = "screenshots/tmp/shot.png", wait = "6000"] = process.argv.slice(2);
-const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const chrome = process.env.PLAYWRIGHT_CHROME_PATH;
+const browser = await chromium.launch(chrome ? { executablePath: chrome, args: ["--no-sandbox"] } : {});
 try {
   const context = await browser.newContext({
     viewport: { width: 1400, height: 1000 },

@@ -111,3 +111,25 @@ def test_stream_chat_http_error_becomes_gateway_error():
     with pytest.raises(gateway.GatewayError) as err:
         run(collect(session))
     assert err.value.code == 401 and err.value.error_type == "invalid_api_key"
+
+
+def test_multibyte_characters_split_across_chunks_survive():
+    """A chunk boundary inside "°", "é" or an emoji must not turn it into U+FFFD."""
+    payload = 'data: {"choices":[{"delta":{"content":"21 °C, café 🎬"}}]}\n\ndata: [DONE]\n'.encode()
+    # Split every 1-3 bytes, so every multi-byte character is cut somewhere
+    pieces, i, step = [], 0, 1
+    while i < len(payload):
+        pieces.append(payload[i : i + step])
+        i += step
+        step = step % 3 + 1
+
+    async def chunks():
+        for p in pieces:
+            yield p
+
+    async def run():
+        return [d async for d in gateway.deltas_from_chunks(chunks())]
+
+    out = asyncio.run(run())
+    assert "".join(out) == "21 °C, café 🎬"
+    assert "�" not in "".join(out)
