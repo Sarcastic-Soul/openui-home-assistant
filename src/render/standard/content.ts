@@ -80,7 +80,12 @@ const safeSrc = (src: unknown) => {
   return /^(https?:|data:image\/|\/)/i.test(s) ? s : "";
 };
 
-const img = (src: unknown, alt: unknown, extra = "") => {
+/**
+ * An image, or a placeholder while its statement is still being written: a half-written src
+ * ("/stati") must never be fetched.
+ */
+const img = (src: unknown, alt: unknown, extra = "", writing = false) => {
+  if (writing) return html`<div class=${`img-missing loading ${extra}`} aria-busy="true"></div>`;
   const s = safeSrc(src);
   return s
     ? html`<img class=${extra} src=${s} alt=${text(alt)} loading="lazy" referrerpolicy="no-referrer" />`
@@ -89,12 +94,12 @@ const img = (src: unknown, alt: unknown, extra = "") => {
 
 const Image: ComponentRenderer = (ctx) => {
   const p = ctx.props as R;
-  return html`<figure class=${cls(ctx, "image")}>${img(p.src, p.alt)}</figure>`;
+  return html`<figure class=${cls(ctx, "image")}>${img(p.src, p.alt, "", ctx.pending)}</figure>`;
 };
 
 const ImageBlock: ComponentRenderer = (ctx) => {
   const p = ctx.props as R;
-  return html`<figure class=${cls(ctx, "image block")}>${img(p.src, p.alt)}</figure>`;
+  return html`<figure class=${cls(ctx, "image block")}>${img(p.src, p.alt, "", ctx.pending)}</figure>`;
 };
 
 const ImageGallery: ComponentRenderer = (ctx) => {
@@ -102,7 +107,7 @@ const ImageGallery: ComponentRenderer = (ctx) => {
   return html`<div class=${cls(ctx, "gallery")}>
     ${images.map(
       (i) => html`<figure>
-        ${img(i.src, i.alt)} ${i.details ? html`<figcaption>${text(i.details)}</figcaption>` : nothing}
+        ${img(i.src, i.alt, "", ctx.pending)} ${i.details ? html`<figcaption>${text(i.details)}</figcaption>` : nothing}
       </figure>`,
     )}
   </div>`;
@@ -268,15 +273,15 @@ const ListBlock: ComponentRenderer = (ctx) => {
   const variant = p.variant === "image" ? "image" : "number";
   const items = elements(p.items, "ListItem");
   return html`<ol class=${cls(ctx, `list-block ${variant} ${p.size === "small" ? "small" : ""}`)}>
-    ${items.map((item, i) => listItem(ctx, item.props as R, i, variant))}
+    ${items.map((item, i) => listItem(ctx, item.props as R, i, variant, ctx.pending || ctx.surface.isWriting(item)))}
   </ol>`;
 };
 
-function listItem(ctx: RenderContext, p: R, index: number, variant: string) {
+function listItem(ctx: RenderContext, p: R, index: number, variant: string, writing: boolean) {
   const act = () => void ctx.view.triggerAction(text(p.title), ctx.form?.name, p.action as ActionPlan | undefined);
   const lead =
     variant === "image" && p.image && typeof p.image === "object"
-      ? img((p.image as R).src, (p.image as R).alt, "thumb")
+      ? img((p.image as R).src, (p.image as R).alt, "thumb", writing)
       : html`<span class="index">${index + 1}</span>`;
   return html`<li class="list-item">
     ${lead}
@@ -291,7 +296,7 @@ function listItem(ctx: RenderContext, p: R, index: number, variant: string) {
 
 /** A ListItem on its own (outside a ListBlock). */
 const ListItem: ComponentRenderer = (ctx) =>
-  html`<ol class=${cls(ctx, "list-block number")}>${listItem(ctx, ctx.props as R, 0, "number")}</ol>`;
+  html`<ol class=${cls(ctx, "list-block number")}>${listItem(ctx, ctx.props as R, 0, "number", ctx.pending)}</ol>`;
 
 export const CONTENT = {
   TextContent,

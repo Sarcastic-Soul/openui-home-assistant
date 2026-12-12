@@ -61,20 +61,22 @@ async function onboard(): Promise<Credentials> {
   return creds;
 }
 
-/** Demo devices placed in rooms, so "the living room" means something. */
+/**
+ * Demo devices placed in rooms, so "the living room" means something. Only entities with a
+ * registry entry can have a room; the demo's media players and front door lock have none.
+ */
 const ROOMS: Record<string, string[]> = {
   "Living Room": [
     "light.living_room_rgbww_lights",
     "light.ceiling_lights",
-    "media_player.living_room",
     "climate.hvac",
     "cover.living_room_window",
     "fan.living_room_fan",
   ],
-  Kitchen: ["light.kitchen_lights", "media_player.kitchen", "cover.kitchen_window"],
-  Bedroom: ["light.bed_light", "media_player.bedroom", "climate.ecobee", "fan.ceiling_fan"],
+  Kitchen: ["light.kitchen_lights", "cover.kitchen_window"],
+  Bedroom: ["light.bed_light", "climate.ecobee", "fan.ceiling_fan"],
   Office: ["light.office_rgbw_lights", "climate.heatpump"],
-  Hallway: ["light.entrance_color_white_lights", "cover.hall_window", "lock.front_door"],
+  Hallway: ["light.entrance_color_white_lights", "cover.hall_window"],
 };
 
 async function setup(creds: Credentials) {
@@ -90,13 +92,30 @@ async function setup(creds: Credentials) {
     );
     await rest("POST", `/api/config/config_entries/flow/${flow.flow_id}`, { api_key: "" }, creds.token);
   }
-  // Rooms
+  // Rooms. Right after a fresh start the demo integration may still be adding its entities, so
+  // wait until every one we place exists; never leave a room half filled.
+  const wanted = Object.values(ROOMS).flat();
+  type Entry = { entity_id: string; device_id: string | null };
+  let registry: Entry[] = [];
+  for (let attempt = 0; ; attempt++) {
+    registry = await ws.send<Entry[]>({ type: "config/entity_registry/list" });
+    const known = new Set(registry.map((e) => e.entity_id));
+    const missing = wanted.filter((id) => !known.has(id));
+    if (!missing.length) break;
+    if (attempt >= 90) {
+      ws.close();
+      throw new Error(
+        `These demo entities never appeared, so they could not be put in rooms: ${missing.join(", ")}. ` +
+          "Is the demo integration loaded (ha-dev/configuration.yaml has `demo:`)?",
+      );
+    }
+    if (attempt === 0) console.log(`Waiting for the demo devices (${missing.length} not there yet)...`);
+    await new Promise((r) => setTimeout(r, 2000));
+  }
   const areas = await ws.send<{ area_id: string; name: string }[]>({ type: "config/area_registry/list" });
   const areaIds = new Map(areas.map((a) => [a.name.toLowerCase(), a.area_id]));
-  const registry = await ws.send<{ entity_id: string; device_id: string | null }[]>({
-    type: "config/entity_registry/list",
-  });
   const deviceOf = new Map(registry.map((e) => [e.entity_id, e.device_id]));
+  let placed = 0;
   for (const [room, ids] of Object.entries(ROOMS)) {
     let areaId = areaIds.get(room.toLowerCase());
     if (!areaId) {
@@ -104,13 +123,25 @@ async function setup(creds: Credentials) {
       areaId = created.area_id;
     }
     for (const id of ids) {
-      if (!deviceOf.has(id)) continue;
       // Demo entities take their name from their device, so the room goes on the device
       const deviceId = deviceOf.get(id);
       if (deviceId) await ws.send({ type: "config/device_registry/update", device_id: deviceId, area_id: areaId });
       else await ws.send({ type: "config/entity_registry/update", entity_id: id, area_id: areaId });
+      placed++;
     }
   }
+  // Check the result the way a Query for the living room sees it
+  const lights = (await rest<string>(
+    "POST",
+    "/api/template",
+    { template: "{{ area_entities('living_room') | select('match', 'light') | list | count }}" },
+    creds.token,
+  )) as unknown;
+  if (String(lights).trim() !== "2") {
+    ws.close();
+    throw new Error(`The Living Room should have 2 lights after setup, but Home Assistant reports ${lights}.`);
+  }
+  console.log(`Put ${placed} demo devices in ${Object.keys(ROOMS).length} rooms.`);
   ws.close();
 }
 

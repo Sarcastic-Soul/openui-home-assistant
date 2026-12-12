@@ -9351,12 +9351,12 @@ var Nm = zf`
   .chart {
     margin: 0;
   }
-  /* Full width, but never so tall that the labels grow huge on a wide panel */
+  /* Drawn at the measured width of its box (viewBox 1:1), so text keeps its pixel size */
   .chart svg {
     width: 100%;
     height: auto;
-    max-height: 300px;
     display: block;
+    overflow: visible;
   }
   .chart .axis {
     stroke: var(--muted);
@@ -9477,19 +9477,37 @@ var Nm = zf`
     background: var(--sunk);
     animation: oui-pulse 1.2s ease-in-out infinite;
   }
+  /* Skeletons take the height the real thing will have (measured with the default theme), so
+     nothing below moves when a Query resolves */
   .data-pending[data-type="Stat"] span,
   .data-pending[data-type="OverviewCardBlock"] span {
     width: 100%;
-    height: 64px;
+    height: 78px;
     border-radius: var(--radius);
   }
   .data-pending[data-type$="Chart"] span,
-  .data-pending[data-type="Table"] span,
   .data-pending[data-type="Grid"] span,
   .data-pending[data-type="EntityList"] span,
   .data-pending[data-type="ListBlock"] span {
     width: 100%;
-    height: 140px;
+    height: 244px;
+    border-radius: var(--radius);
+  }
+  .data-pending[data-type="PieChart"] span,
+  .data-pending[data-type="RadialChart"] span,
+  .data-pending[data-type="ScatterChart"] span {
+    height: 264px;
+  }
+  .data-pending[data-type="RadarChart"] span {
+    height: 304px;
+  }
+  .data-pending[data-type="SingleStackedBarChart"] span {
+    height: 72px;
+  }
+  /* A table of three rows, the most common size */
+  .data-pending[data-type="Table"] span {
+    width: 100%;
+    height: 154px;
     border-radius: var(--radius);
   }
   .data-pending[data-type="Callout"] span,
@@ -10490,6 +10508,10 @@ var Wm = class extends Hp {
 	static {
 		this.styles = Nm;
 	}
+	isWriting(e) {
+		let t = (e.componentId ?? e.statementId ?? "").split(".")[0];
+		return this.writing !== null && t === this.writing;
+	}
 	get view() {
 		return this.out?.view ?? null;
 	}
@@ -10933,20 +10955,21 @@ var ch = Wp(class extends Gp {
 }, hh = (e) => {
 	let t = Z(e);
 	return /^(https?:|data:image\/|\/)/i.test(t) ? t : "";
-}, gh = (e, t, n = "") => {
-	let r = hh(e);
-	return r ? G`<img class=${n} src=${r} alt=${Z(t)} loading="lazy" referrerpolicy="no-referrer" />` : G`<div class=${`img-missing ${n}`} role="img" aria-label=${Z(t)}>${Z(t)}</div>`;
+}, gh = (e, t, n = "", r = !1) => {
+	if (r) return G`<div class=${`img-missing loading ${n}`} aria-busy="true"></div>`;
+	let i = hh(e);
+	return i ? G`<img class=${n} src=${i} alt=${Z(t)} loading="lazy" referrerpolicy="no-referrer" />` : G`<div class=${`img-missing ${n}`} role="img" aria-label=${Z(t)}>${Z(t)}</div>`;
 }, _h = (e) => {
 	let t = e.props;
-	return G`<figure class=${Y(e, "image")}>${gh(t.src, t.alt)}</figure>`;
+	return G`<figure class=${Y(e, "image")}>${gh(t.src, t.alt, "", e.pending)}</figure>`;
 }, vh = (e) => {
 	let t = e.props;
-	return G`<figure class=${Y(e, "image block")}>${gh(t.src, t.alt)}</figure>`;
+	return G`<figure class=${Y(e, "image block")}>${gh(t.src, t.alt, "", e.pending)}</figure>`;
 }, yh = (e) => {
 	let t = X(e.props.images).filter((e) => !!e && typeof e == "object");
 	return G`<div class=${Y(e, "gallery")}>
-    ${t.map((e) => G`<figure>
-        ${gh(e.src, e.alt)} ${e.details ? G`<figcaption>${Z(e.details)}</figcaption>` : q}
+    ${t.map((t) => G`<figure>
+        ${gh(t.src, t.alt, "", e.pending)} ${t.details ? G`<figcaption>${Z(t.details)}</figcaption>` : q}
       </figure>`)}
   </div>`;
 }, bh = (e) => {
@@ -11078,12 +11101,12 @@ var Th = (e, t = "") => {
 }, Nh = (e) => {
 	let t = e.props, n = t.variant === "image" ? "image" : "number", r = th(t.items, "ListItem");
 	return G`<ol class=${Y(e, `list-block ${n} ${t.size === "small" ? "small" : ""}`)}>
-    ${r.map((t, r) => Ph(e, t.props, r, n))}
+    ${r.map((t, r) => Ph(e, t.props, r, n, e.pending || e.surface.isWriting(t)))}
   </ol>`;
 };
-function Ph(e, t, n, r) {
+function Ph(e, t, n, r, i) {
 	return G`<li class="list-item">
-    ${r === "image" && t.image && typeof t.image == "object" ? gh(t.image.src, t.image.alt, "thumb") : G`<span class="index">${n + 1}</span>`}
+    ${r === "image" && t.image && typeof t.image == "object" ? gh(t.image.src, t.image.alt, "thumb", i) : G`<span class="index">${n + 1}</span>`}
     <span class="list-text"><strong>${Z(t.title)}</strong>${t.subtitle ? G`<span>${Z(t.subtitle)}</span>` : q}</span>
     ${t.action || t.actionLabel ? G`<button type="button" class="btn secondary small" ?disabled=${e.streaming} @click=${() => void e.view.triggerAction(Z(t.title), e.form?.name, t.action)}>
           ${Z(t.actionLabel) || "Open"}
@@ -11106,7 +11129,7 @@ var Fh = {
 	TagBlock: Ah,
 	EntityList: Mh,
 	ListBlock: Nh,
-	ListItem: (e) => G`<ol class=${Y(e, "list-block number")}>${Ph(e, e.props, 0, "number")}</ol>`
+	ListItem: (e) => G`<ol class=${Y(e, "list-block number")}>${Ph(e, e.props, 0, "number", e.pending)}</ol>`
 }, Ih = /* @__PURE__ */ new Set([
 	"xs",
 	"sm",
@@ -11124,10 +11147,10 @@ var Fh = {
     <span class=${`icon-badge ${n} ${String(t.iconSize ?? "m")}`}>${Th(t.icon)}</span>
     <span class="it-text"><span class="title">${Z(t.title)}</span>${t.subtitle ? G`<span class="subtitle">${Z(t.subtitle)}</span>` : q}</span>
   </span>`;
-}, zh = (e) => /^(https?:|data:image\/|\/)/i.test(Z(e)) ? Z(e) : "", Bh = (e) => {
+}, zh = (e, t = !1) => !t && /^(https?:|data:image\/|\/)/i.test(Z(e)) ? Z(e) : "", Bh = (e) => {
 	let t = e.props, n = Math.min(Math.max(Number(t.imageSize) || 40, 16), 120);
 	return G`<span class=${Y(e, `icon-text ${t.layout === "vertical" ? "vertical" : ""} ${t.bold ? "bold" : ""}`)}>
-    ${zh(t.src) ? G`<img class="thumb" src=${zh(t.src)} alt=${Z(t.alt)} style=${cm({
+    ${zh(t.src, e.pending) ? G`<img class="thumb" src=${zh(t.src)} alt=${Z(t.alt)} style=${cm({
 		width: `${n}px`,
 		height: `${n}px`
 	})} />` : q}
@@ -11136,7 +11159,7 @@ var Fh = {
 }, Vh = (e) => {
 	let t = e.props;
 	return G`<span class=${Y(e, "image-text-large")}>
-    ${zh(t.src) ? G`<img src=${zh(t.src)} alt=${Z(t.alt)} />` : q}
+    ${zh(t.src, e.pending) ? G`<img src=${zh(t.src)} alt=${Z(t.alt)} />` : q}
     <span class="title ${t.bold ? "bold" : ""}">${Z(t.title)}</span>
     ${t.subtitle ? G`<span class="subtitle">${Z(t.subtitle)}</span>` : q}
   </span>`;
@@ -11231,7 +11254,7 @@ function qh(e, t, n, r) {
   </div>`;
 }
 var Jh = (e) => qh(e, "SnippetCardItem", (t) => G`<span class="snippet">${e.renderNode(t.props.lhs)}${e.renderNode(t.props.rhs)}</span>`, "lhs"), Yh = (e) => qh(e, "OverviewCardItem", (t) => G`${e.renderNode(t.props.top)}${e.renderNode(t.props.bottom)}`, "top"), Xh = (e) => qh(e, "ContextCardItem", (t) => {
-	let n = t.props, r = zh(n.bgImageSrc);
+	let n = t.props, r = zh(n.bgImageSrc, e.pending || e.surface.isWriting(t));
 	return G`<span class=${`context-card ${r ? "has-bg" : ""} ${n.bgColor === "gray" ? "gray" : ""}`} style=${cm(r ? { "background-image": `url("${r}")` } : {})}>
         <span class="title">${typeof n.title == "string" ? n.title : e.renderNode(n.title)}</span>
         ${n.body ? G`<span class="body">${Z(n.body)}</span>` : q}
@@ -11246,7 +11269,7 @@ var Jh = (e) => qh(e, "SnippetCardItem", (t) => G`<span class="snippet">${e.rend
             </span>` : q}
       </span>`;
 }, "header"), Qh = (e) => qh(e, "VisualCardItem", (t) => {
-	let n = t.props, r = zh(n.bgImageSrc);
+	let n = t.props, r = zh(n.bgImageSrc, e.pending || e.surface.isWriting(t));
 	return G`<span class="visual-card" role=${r ? "img" : q} aria-label=${Z(n.bgImageAlt) || q}
         style=${cm(r ? { "background-image": `url("${r}")` } : {})}>
         ${n.tag ? G`<span class="visual-tag">${e.renderNode(n.tag)}</span>` : q}
@@ -11276,8 +11299,88 @@ var Jh = (e) => qh(e, "SnippetCardItem", (t) => G`<span class="snippet">${e.rend
 	CompositeCardItem: $h(Zh, "CompositeCardItem"),
 	VisualCardBlock: Qh,
 	VisualCardItem: $h(Qh, "VisualCardItem")
-}, tg = (e) => `var(--oui-series-${e % 8 + 1})`, ng = 360;
-function rg(e, t = {}) {
+}, tg = (e, t) => {
+	let n = e._$AN;
+	if (n === void 0) return !1;
+	for (let e of n) e._$AO?.(t, !1), tg(e, t);
+	return !0;
+}, ng = (e) => {
+	let t, n;
+	do {
+		if ((t = e._$AM) === void 0) break;
+		n = t._$AN, n.delete(e), e = t;
+	} while (n?.size === 0);
+}, rg = (e) => {
+	for (let t; t = e._$AM; e = t) {
+		let n = t._$AN;
+		if (n === void 0) t._$AN = n = /* @__PURE__ */ new Set();
+		else if (n.has(e)) break;
+		n.add(e), og(t);
+	}
+};
+function ig(e) {
+	this._$AN === void 0 ? this._$AM = e : (ng(this), this._$AM = e, rg(this));
+}
+function ag(e, t = !1, n = 0) {
+	let r = this._$AH, i = this._$AN;
+	if (i !== void 0 && i.size !== 0) {
+		if (t) {
+			if (Array.isArray(r)) for (let e = n; e < r.length; e++) tg(r[e], !1), ng(r[e]);
+			else r != null && (tg(r, !1), ng(r));
+		} else tg(this, e);
+	}
+}
+var og = (e) => {
+	e.type == Up.CHILD && (e._$AP ??= ag, e._$AQ ??= ig);
+}, sg = class extends Gp {
+	constructor() {
+		super(...arguments), this._$AN = void 0;
+	}
+	_$AT(e, t, n) {
+		super._$AT(e, t, n), rg(this), this.isConnected = e._$AU;
+	}
+	_$AO(e, t = !0) {
+		e !== this.isConnected && (this.isConnected = e, e ? this.reconnected?.() : this.disconnected?.()), t && (tg(this, e), ng(this));
+	}
+	setValue(e) {
+		if (qp(this._$Ct)) this._$Ct._$AI(e, this);
+		else {
+			let t = [...this._$Ct._$AH];
+			t[this._$Ci] = e, this._$Ct._$AI(t, this, 0);
+		}
+	}
+	disconnected() {}
+	reconnected() {}
+}, cg = /* @__PURE__ */ new WeakMap(), lg = Wp(class extends sg {
+	render(e) {
+		return q;
+	}
+	update(e, [t]) {
+		let n = t !== this.G;
+		return n && this.rt(void 0), (n || this.lt !== this.ct) && (this.G = t, this.ht = e.options?.host, this.rt(this.ct = e.element)), q;
+	}
+	rt(e) {
+		if (this.G !== void 0) {
+			if (this.isConnected || (e = void 0), typeof this.G == "function") {
+				let t = this.ht ?? globalThis, n = cg.get(t);
+				n === void 0 && (n = /* @__PURE__ */ new WeakMap(), cg.set(t, n)), n.get(this.G) !== void 0 && this.G.call(this.ht, void 0), n.set(this.G, e), e !== void 0 && this.G.call(this.ht, e);
+			} else this.G.value = e;
+		}
+	}
+	get lt() {
+		return typeof this.G == "function" ? cg.get(this.ht ?? globalThis)?.get(this.G) : this.G?.value;
+	}
+	disconnected() {
+		this.lt === this.ct && this.rt(void 0);
+	}
+	reconnected() {
+		this.rt(this.ct);
+	}
+}), ug = (e) => `var(--oui-series-${e % 8 + 1})`, dg = 360;
+function fg(e) {
+	dg = Math.round(Math.min(Math.max(e || 360, 200), 1600));
+}
+function pg(e, t = {}) {
 	let n = e.filter(Number.isFinite);
 	if (!n.length) return {
 		min: 0,
@@ -11309,37 +11412,37 @@ function rg(e, t = {}) {
 }
 function Q(e) {
 	let t = Math.abs(e);
-	return t >= 1e6 ? `${ig(e / 1e6)}M` : t >= 1e4 ? `${ig(e / 1e3)}k` : t >= 100 ? String(Math.round(e)) : ig(e);
+	return t >= 1e6 ? `${mg(e / 1e6)}M` : t >= 1e4 ? `${mg(e / 1e3)}k` : t >= 100 ? String(Math.round(e)) : mg(e);
 }
-var ig = (e) => String(Math.round(e * 10) / 10), ag = (e, t, n) => `${e ? `${e}: ` : ""}${Q(t)}${n ? ` ${n}` : ""}`;
-function og(e, t) {
+var mg = (e) => String(Math.round(e * 10) / 10), hg = (e, t, n) => `${e ? `${e}: ` : ""}${Q(t)}${n ? ` ${n}` : ""}`;
+function gg(e, t) {
 	return e.length < 2 ? q : G`<div class="legend">
-    ${e.map((e, n) => G`<span><i style="background:${tg(n)}"></i>${e}${t ? G` <b>${t[n]}</b>` : q}</span>`)}
+    ${e.map((e, n) => G`<span><i style="background:${ug(n)}"></i>${e}${t ? G` <b>${t[n]}</b>` : q}</span>`)}
   </div>`;
 }
-function sg(e, t, n, r) {
+function _g(e, t, n, r) {
 	return G`<figure class="chart">
-    <svg viewBox="0 0 ${ng} ${t}" role="img" aria-label=${e}>${n}</svg>
+    <svg viewBox="0 0 ${dg} ${t}" role="img" aria-label=${e}>${n}</svg>
     ${r}
   </figure>`;
 }
-function cg(e, t, n, r) {
+function vg(e, t, n, r) {
 	let i = e.length;
 	if (!i) return q;
 	let a = Math.max(...e.map((e) => e.length), 1), o = Math.max(1, Math.floor(r / (Math.min(a, 10) * 7 + 8))), s = Math.max(1, Math.ceil(i / o)), c = Math.max(4, Math.floor(r / Math.ceil(i / s) / 7)), l = (e) => e.length > c ? `${e.slice(0, c - 1)}…` : e;
 	return e.map((e, r) => r % s === 0 ? K`<text class="tick" x=${t(r)} y=${n} text-anchor="middle">${l(e)}<title>${e}</title></text>` : q);
 }
-function lg(e, t, n) {
-	let r = Math.min(Math.max(Number(n.height) || 220, 140), 480), i = Math.max(e.length, ...t.map((e) => e.values.length), 1), a = n.variant === "stacked" && n.kind === "bar", o = a ? Array.from({ length: i }, (e, n) => t.reduce((e, t) => e + Math.max(t.values[n] ?? 0, 0), 0)) : [], { min: s, max: c, ticks: l } = rg(a ? o : t.flatMap((e) => e.values), { zero: n.kind !== "line" }), u = Math.max(...l.map((e) => Q(e).length)) * 7.2 + 10, d = {
+function yg(e, t, n) {
+	let r = Math.min(Math.max(Number(n.height) || 220, 140), 480), i = Math.max(e.length, ...t.map((e) => e.values.length), 1), a = n.variant === "stacked" && n.kind === "bar", o = a ? Array.from({ length: i }, (e, n) => t.reduce((e, t) => e + Math.max(t.values[n] ?? 0, 0), 0)) : [], { min: s, max: c, ticks: l } = pg(a ? o : t.flatMap((e) => e.values), { zero: n.kind !== "line" }), u = Math.max(...l.map((e) => Q(e).length)) * 7.2 + 10, d = {
 		top: 10,
 		right: 10,
 		bottom: n.xLabel ? 40 : 24,
 		left: u + (n.yLabel ? 16 : 0)
-	}, f = ng - d.left - d.right, p = r - d.top - d.bottom, m = f / i, h = (e) => d.left + m * (e + .5), g = (e) => d.top + p * (1 - (e - s) / (c - s || 1)), _ = n.yLabel, ee = K`${l.map((e) => K`<line class=${e === 0 ? "axis" : "grid"} x1=${d.left} x2=${ng - d.right} y1=${g(e)} y2=${g(e)}></line>
+	}, f = dg - d.left - d.right, p = r - d.top - d.bottom, m = f / i, h = (e) => d.left + m * (e + .5), g = (e) => d.top + p * (1 - (e - s) / (c - s || 1)), _ = n.yLabel, ee = K`${l.map((e) => K`<line class=${e === 0 ? "axis" : "grid"} x1=${d.left} x2=${dg - d.right} y1=${g(e)} y2=${g(e)}></line>
       <text class="tick" x=${d.left - 6} y=${g(e) + 4} text-anchor="end">${Q(e)}</text>`)}
   ${n.yLabel ? K`<text class="axis-title" transform="translate(11 ${d.top + p / 2}) rotate(-90)" text-anchor="middle">${n.yLabel}</text>` : q}
   ${n.xLabel ? K`<text class="axis-title" x=${d.left + f / 2} y=${r - 4} text-anchor="middle">${n.xLabel}</text>` : q}
-  ${cg(e, h, r - d.bottom + 16, f)}`, v;
+  ${vg(e, h, r - d.bottom + 16, f)}`, v;
 	if (n.kind === "bar") {
 		let n = m * .72, r = a ? n : Math.max(2, n / Math.max(t.length, 1) - 2), o = Array(i).fill(0);
 		v = t.map((t, i) => t.values.map((s, c) => {
@@ -11347,7 +11450,7 @@ function lg(e, t, n) {
 			let l = a ? h(c) - n / 2 : h(c) - n / 2 + i * (r + 2), u = a ? o[c] : 0, d = a ? u + Math.max(s, 0) : s;
 			a && (o[c] = d);
 			let f = Math.min(g(u), g(d)), p = Math.max(Math.abs(g(d) - g(u)) - (a ? 2 : 0), .5);
-			return K`<rect class="bar" x=${l} y=${f} width=${r} height=${p} rx="3" style="fill:${tg(i)}"><title>${t.name ? `${t.name} · ` : ""}${ag(e[c] ?? "", s, _)}</title></rect>`;
+			return K`<rect class="bar" x=${l} y=${f} width=${r} height=${p} rx="3" style="fill:${ug(i)}"><title>${t.name ? `${t.name} · ` : ""}${hg(e[c] ?? "", s, _)}</title></rect>`;
 		}));
 	} else {
 		let r = (e) => {
@@ -11367,22 +11470,22 @@ function lg(e, t, n) {
 		v = t.map((e, t) => {
 			let i = r(e.values);
 			if (!i) return q;
-			let a = tg(t), o = e.values.length - 1;
+			let a = ug(t), o = e.values.length - 1;
 			return K`${n.kind === "area" ? K`<path class="area" d=${`${i}L${h(o)},${g(Math.max(s, 0))}L${h(0)},${g(Math.max(s, 0))}Z`} style="fill:${a}"></path>` : q}<path class="line" d=${i} style="stroke:${a}"></path>
         ${e.values.length <= 24 ? e.values.map((e, t) => Number.isFinite(e) ? K`<circle class="dot" cx=${h(t)} cy=${g(e)} r="3.5" style="fill:${a}"></circle>` : q) : q}`;
 		}), v = K`${v}${Array.from({ length: i }, (n, r) => K`<rect class="hit" x=${h(r) - m / 2} y=${d.top} width=${m} height=${p}><title>${e[r] ?? ""}
 ${t.map((e) => `${e.name}: ${Number.isFinite(e.values[r]) ? Q(e.values[r]) : "–"}${_ ? ` ${_}` : ""}`).join("\n")}</title></rect>`)}`;
 	}
-	return sg(`${n.kind} chart`, r, K`${ee}${v}`, og(t.map((e) => e.name)));
+	return _g(`${n.kind} chart`, r, K`${ee}${v}`, gg(t.map((e) => e.name)));
 }
-function ug(e, t, n) {
-	let r = Math.max(e.length, ...t.map((e) => e.values.length), 1), i = n.variant === "stacked", a = i || t.length < 2 ? 26 : 14 * t.length + 10, o = Array.from({ length: r }, (e, n) => t.reduce((e, t) => e + Math.max(t.values[n] ?? 0, 0), 0)), { min: s, max: c, ticks: l } = rg(i ? o : t.flatMap((e) => e.values), { zero: !0 }), u = Math.min(Math.max(...e.map((e) => e.length), 3) * 7.2 + 10, 130), d = {
+function bg(e, t, n) {
+	let r = Math.max(e.length, ...t.map((e) => e.values.length), 1), i = n.variant === "stacked", a = i || t.length < 2 ? 26 : 14 * t.length + 10, o = Array.from({ length: r }, (e, n) => t.reduce((e, t) => e + Math.max(t.values[n] ?? 0, 0), 0)), { min: s, max: c, ticks: l } = pg(i ? o : t.flatMap((e) => e.values), { zero: !0 }), u = Math.min(Math.max(...e.map((e) => e.length), 3) * 7.2 + 10, 130), d = {
 		top: 6,
 		right: 16,
 		bottom: n.xLabel ? 38 : 22,
 		left: u
-	}, f = d.top + d.bottom + a * r, p = ng - d.left - d.right, m = (e) => d.left + p * ((e - s) / (c - s || 1)), h = Math.floor((u - 10) / 7.2);
-	return sg("Horizontal bar chart", f, K`
+	}, f = d.top + d.bottom + a * r, p = dg - d.left - d.right, m = (e) => d.left + p * ((e - s) / (c - s || 1)), h = Math.floor((u - 10) / 7.2);
+	return _g("Horizontal bar chart", f, K`
     ${l.map((e) => K`<line class=${e === 0 ? "axis" : "grid"} x1=${m(e)} x2=${m(e)} y1=${d.top} y2=${f - d.bottom}></line>
       <text class="tick" x=${m(e)} y=${f - d.bottom + 14} text-anchor="middle">${Q(e)}</text>`)}
     ${n.xLabel ? K`<text class="axis-title" x=${d.left + p / 2} y=${f - 4} text-anchor="middle">${n.xLabel}</text>` : q}
@@ -11392,75 +11495,75 @@ function ug(e, t, n) {
 		return t.map((r, s) => r.values.map((c, l) => {
 			if (!Number.isFinite(c)) return q;
 			let u = i || t.length < 2 ? a - 8 : 12, f = d.top + a * l + (i || t.length < 2 ? 4 : 5 + s * 14), p = i ? o[l] : 0, h = i ? p + Math.max(c, 0) : c;
-			return i && (o[l] = h), K`<rect class="bar" x=${Math.min(m(p), m(h))} y=${f} width=${Math.max(Math.abs(m(h) - m(p)) - (i ? 2 : 0), .5)} height=${u} rx="3" style="fill:${tg(s)}"><title>${r.name ? `${r.name} · ` : ""}${ag(e[l] ?? "", c, n.yLabel)}</title></rect>`;
+			return i && (o[l] = h), K`<rect class="bar" x=${Math.min(m(p), m(h))} y=${f} width=${Math.max(Math.abs(m(h) - m(p)) - (i ? 2 : 0), .5)} height=${u} rx="3" style="fill:${ug(s)}"><title>${r.name ? `${r.name} · ` : ""}${hg(e[l] ?? "", c, n.yLabel)}</title></rect>`;
 		}));
-	})()}`, og(t.map((e) => e.name)));
+	})()}`, gg(t.map((e) => e.name)));
 }
-function dg(e, t) {
-	let n = ng / 2, r = Math.max(e.length, 3), { max: i, ticks: a } = rg(t.flatMap((e) => e.values), { zero: !0 }), o = (e, t) => {
-		let a = -Math.PI / 2 + 2 * Math.PI * e / r, o = Math.max(t, 0) / (i || 1);
-		return [n + Math.cos(a) * 100 * o, 140 + Math.sin(a) * 100 * o];
-	}, s = (e) => Array.from({ length: r }, (t, n) => o(n, e * i).join(",")).join(" ");
-	return sg("Radar chart", 280, K`
-    ${a.slice(1).map((e) => K`<polygon class="grid" points=${s(e / (i || 1))}></polygon>`)}
-    ${Array.from({ length: r }, (t, r) => {
-		let [a, s] = o(r, i), [c, l] = o(r, i * 1.16);
-		return K`<line class="grid" x1=${n} y1=${140} x2=${a} y2=${s}></line>
+function xg(e, t) {
+	let n = dg / 2, r = Math.max(40, Math.min(100, (dg / 2 - 80) / 1.16)), i = Math.max(e.length, 3), { max: a, ticks: o } = pg(t.flatMap((e) => e.values), { zero: !0 }), s = (e, t) => {
+		let o = -Math.PI / 2 + 2 * Math.PI * e / i, s = Math.max(t, 0) / (a || 1);
+		return [n + Math.cos(o) * r * s, 140 + Math.sin(o) * r * s];
+	}, c = (e) => Array.from({ length: i }, (t, n) => s(n, e * a).join(",")).join(" ");
+	return _g("Radar chart", 280, K`
+    ${o.slice(1).map((e) => K`<polygon class="grid" points=${c(e / (a || 1))}></polygon>`)}
+    ${Array.from({ length: i }, (t, r) => {
+		let [i, o] = s(r, a), [c, l] = s(r, a * 1.16);
+		return K`<line class="grid" x1=${n} y1=${140} x2=${i} y2=${o}></line>
         <text class="tick" x=${c} y=${l + 4} text-anchor=${Math.abs(c - n) < 4 ? "middle" : c > n ? "start" : "end"}>${e[r] ?? ""}</text>`;
 	})}
-    ${t.map((t, n) => K`<polygon class="radar" points=${Array.from({ length: r }, (e, n) => o(n, t.values[n] ?? 0).join(",")).join(" ")} style="stroke:${tg(n)};fill:${tg(n)}"><title>${t.name}\n${e.map((e, n) => `${e}: ${Q(t.values[n] ?? 0)}`).join("\n")}</title></polygon>`)}`, og(t.map((e) => e.name)));
+    ${t.map((t, n) => K`<polygon class="radar" points=${Array.from({ length: i }, (e, n) => s(n, t.values[n] ?? 0).join(",")).join(" ")} style="stroke:${ug(n)};fill:${ug(n)}"><title>${t.name}\n${e.map((e, n) => `${e}: ${Q(t.values[n] ?? 0)}`).join("\n")}</title></polygon>`)}`, gg(t.map((e) => e.name)));
 }
-var fg = (e, t, n, r, i) => {
+var Sg = (e, t, n, r, i) => {
 	let a = +(i - r > Math.PI);
 	return `M${e + n * Math.cos(r)},${t + n * Math.sin(r)}A${n},${n} 0 ${a} 1 ${e + n * Math.cos(i)},${t + n * Math.sin(i)}`;
 };
-function pg(e, t, n) {
-	let r = n.appearance === "semiCircular", i = n.variant === "donut", a = r ? 160 : 240, o = ng / 2, s = r ? 140 : a / 2, c = r ? 120 : 105, l = t.map((e) => Number.isFinite(e) && e > 0 ? e : 0), u = l.reduce((e, t) => e + t, 0) || 1, d = r ? Math.PI : 2 * Math.PI, f = r ? Math.PI : -Math.PI / 2, p = l.map((t, n) => {
+function Cg(e, t, n) {
+	let r = n.appearance === "semiCircular", i = n.variant === "donut", a = r ? 160 : 240, o = dg / 2, s = r ? 140 : a / 2, c = r ? 120 : 105, l = t.map((e) => Number.isFinite(e) && e > 0 ? e : 0), u = l.reduce((e, t) => e + t, 0) || 1, d = r ? Math.PI : 2 * Math.PI, f = r ? Math.PI : -Math.PI / 2, p = l.map((t, n) => {
 		let a = f, l = f + d * t / u;
 		if (f = l, !t) return q;
 		let p = Math.round(t / u * 100), m = `${e[n] ?? ""}: ${Q(t)} (${p}%)`;
-		return i ? K`<path class="slice" d=${fg(o, s, c * .8, a, Math.max(l - .02, a + .001))} style="stroke:${tg(n)};stroke-width:${c * .36}px;fill:none"><title>${m}</title></path>` : K`<path class="slice solid" d=${t === u && !r ? `M${o - c},${s}a${c},${c} 0 1 0 ${2 * c},0a${c},${c} 0 1 0 ${-2 * c},0` : `M${o},${s}L${o + c * Math.cos(a)},${s + c * Math.sin(a)}${fg(o, s, c, a, l).replace(/^M[^A]+/, "")}Z`} style="fill:${tg(n)}"><title>${m}</title></path>`;
+		return i ? K`<path class="slice" d=${Sg(o, s, c * .8, a, Math.max(l - .02, a + .001))} style="stroke:${ug(n)};stroke-width:${c * .36}px;fill:none"><title>${m}</title></path>` : K`<path class="slice solid" d=${t === u && !r ? `M${o - c},${s}a${c},${c} 0 1 0 ${2 * c},0a${c},${c} 0 1 0 ${-2 * c},0` : `M${o},${s}L${o + c * Math.cos(a)},${s + c * Math.sin(a)}${Sg(o, s, c, a, l).replace(/^M[^A]+/, "")}Z`} style="fill:${ug(n)}"><title>${m}</title></path>`;
 	}), m = l.map((e) => `${Math.round(e / u * 100)}%`);
-	return sg(i ? "Donut chart" : "Pie chart", a, K`${p}`, og(e, m));
+	return _g(i ? "Donut chart" : "Pie chart", a, K`${p}`, gg(e, m));
 }
-function mg(e, t) {
-	let n = ng / 2, r = Math.max(t.length, 1), i = Math.max(...t.filter(Number.isFinite), 1), a = Math.min(16, 90 / r);
-	return sg("Radial chart", 240, K`${t.map((t, r) => {
+function wg(e, t) {
+	let n = dg / 2, r = Math.max(t.length, 1), i = Math.max(...t.filter(Number.isFinite), 1), a = Math.min(16, 90 / r);
+	return _g("Radial chart", 240, K`${t.map((t, r) => {
 		let o = 105 - r * (a + 4), s = -Math.PI / 2 + Math.max(.001, Math.max(t, 0) / i * 2 * Math.PI * .999);
 		return K`<circle class="track" cx=${n} cy=${120} r=${o} style="stroke-width:${a}px"></circle>
-      <path class="slice" d=${fg(n, 120, o, -Math.PI / 2, s)} style="stroke:${tg(r)};stroke-width:${a}px;fill:none;stroke-linecap:round"><title>${e[r] ?? ""}: ${Q(t)}</title></path>`;
-	})}`, og(e, t.map(Q)));
+      <path class="slice" d=${Sg(n, 120, o, -Math.PI / 2, s)} style="stroke:${ug(r)};stroke-width:${a}px;fill:none;stroke-linecap:round"><title>${e[r] ?? ""}: ${Q(t)}</title></path>`;
+	})}`, gg(e, t.map(Q)));
 }
-function hg(e, t) {
+function Tg(e, t) {
 	let n = t.map((e) => Number.isFinite(e) && e > 0 ? e : 0), r = n.reduce((e, t) => e + t, 0) || 1;
 	return G`<figure class="chart">
     <div class="stacked-bar" role="img" aria-label="Shares">
-      ${n.map((t, n) => t ? G`<span style="flex:${t};background:${tg(n)}" title="${e[n] ?? ""}: ${Q(t)} (${Math.round(t / r * 100)}%)"></span>` : q)}
+      ${n.map((t, n) => t ? G`<span style="flex:${t};background:${ug(n)}" title="${e[n] ?? ""}: ${Q(t)} (${Math.round(t / r * 100)}%)"></span>` : q)}
     </div>
-    ${og(e.length >= 2 ? e : [...e, ""].slice(0, 2), n.map((e) => `${Math.round(e / r * 100)}%`))}
+    ${gg(e.length >= 2 ? e : [...e, ""].slice(0, 2), n.map((e) => `${Math.round(e / r * 100)}%`))}
   </figure>`;
 }
-function gg(e, t) {
-	let n = rg(e.flatMap((e) => e.points.map((e) => e.x))), r = rg(e.flatMap((e) => e.points.map((e) => e.y))), i = e.flatMap((e) => e.points.map((e) => e.z ?? 0)), a = Math.max(...i, 0), o = Math.max(...r.ticks.map((e) => Q(e).length)) * 7.2 + 10, s = {
+function Eg(e, t) {
+	let n = pg(e.flatMap((e) => e.points.map((e) => e.x))), r = pg(e.flatMap((e) => e.points.map((e) => e.y))), i = e.flatMap((e) => e.points.map((e) => e.z ?? 0)), a = Math.max(...i, 0), o = Math.max(...r.ticks.map((e) => Q(e).length)) * 7.2 + 10, s = {
 		top: 10,
 		right: 12,
 		bottom: t.xLabel ? 40 : 24,
 		left: o + (t.yLabel ? 16 : 0)
-	}, c = ng - s.left - s.right, l = 240 - s.top - s.bottom, u = (e) => s.left + c * ((e - n.min) / (n.max - n.min || 1)), d = (e) => s.top + l * (1 - (e - r.min) / (r.max - r.min || 1));
-	return sg("Scatter chart", 240, K`
-    ${r.ticks.map((e) => K`<line class="grid" x1=${s.left} x2=${ng - s.right} y1=${d(e)} y2=${d(e)}></line>
+	}, c = dg - s.left - s.right, l = 240 - s.top - s.bottom, u = (e) => s.left + c * ((e - n.min) / (n.max - n.min || 1)), d = (e) => s.top + l * (1 - (e - r.min) / (r.max - r.min || 1));
+	return _g("Scatter chart", 240, K`
+    ${r.ticks.map((e) => K`<line class="grid" x1=${s.left} x2=${dg - s.right} y1=${d(e)} y2=${d(e)}></line>
       <text class="tick" x=${s.left - 6} y=${d(e) + 4} text-anchor="end">${Q(e)}</text>`)}
     ${n.ticks.map((e) => K`<text class="tick" x=${u(e)} y=${240 - s.bottom + 16} text-anchor="middle">${Q(e)}</text>`)}
-    <line class="axis" x1=${s.left} x2=${ng - s.right} y1=${240 - s.bottom} y2=${240 - s.bottom}></line>
+    <line class="axis" x1=${s.left} x2=${dg - s.right} y1=${240 - s.bottom} y2=${240 - s.bottom}></line>
     ${t.yLabel ? K`<text class="axis-title" transform="translate(11 ${s.top + l / 2}) rotate(-90)" text-anchor="middle">${t.yLabel}</text>` : q}
     ${t.xLabel ? K`<text class="axis-title" x=${s.left + c / 2} y=${236} text-anchor="middle">${t.xLabel}</text>` : q}
     ${e.map((e, t) => e.points.map((n) => {
 		let r = a > 0 && n.z != null ? 4 + 8 * Math.sqrt(Math.max(n.z, 0) / a) : 4.5;
-		return K`<circle class="dot ring" cx=${u(n.x)} cy=${d(n.y)} r=${r} style="fill:${tg(t)}"><title>${e.name}: (${Q(n.x)}, ${Q(n.y)}${n.z == null ? "" : `, ${Q(n.z)}`})</title></circle>`;
-	}))}`, og(e.map((e) => e.name)));
+		return K`<circle class="dot ring" cx=${u(n.x)} cy=${d(n.y)} r=${r} style="fill:${ug(t)}"><title>${e.name}: (${Q(n.x)}, ${Q(n.y)}${n.z == null ? "" : `, ${Q(n.z)}`})</title></circle>`;
+	}))}`, gg(e.map((e) => e.name)));
 }
 // src/render/standard/data.ts
-var _g = (e) => {
+var Dg = (e) => {
 	let t = th(e.props.columns, "Col").map((e) => ({
 		label: Z(e.props.label),
 		data: X(e.props.data),
@@ -11480,7 +11583,7 @@ var _g = (e) => {
       </tbody>
     </table>
   </div>`;
-}, vg = () => q, yg = (e) => {
+}, Og = () => q, kg = (e) => {
 	let t = e.props, n = Z(t.name) || "table", r = X(t.columns).filter((e) => !!e && typeof e == "object").map((e, t) => ({
 		type: String(e.type ?? "text"),
 		key: String(e.key ?? `col${t}`),
@@ -11539,88 +11642,105 @@ var _g = (e) => {
     </div>
   </div>`;
 };
-function bg(e) {
+function Ag(e) {
 	return th(e, "Series").map((e) => ({
 		name: Z(e.props.category ?? e.props.name),
 		values: X(e.props.values).map((e) => e == null ? NaN : Number(e))
 	}));
 }
-var xg = (e) => X(e).map((e) => Z(e)), Sg = (e) => X(e).map((e) => e && typeof e == "object" && "props" in e ? Number(e.props.value) : Number(e)), Cg = (e, t) => G`<div class=${Y(e, "chart-wrap")} data-type=${e.node.typeName}>${t}</div>`, wg = (e) => (t) => {
+var jg = (e) => X(e).map((e) => Z(e)), Mg = (e) => X(e).map((e) => e && typeof e == "object" && "props" in e ? Number(e.props.value) : Number(e)), Ng = /* @__PURE__ */ new WeakMap(), Pg = typeof ResizeObserver > "u" ? null : new ResizeObserver((e) => {
+	for (let t of e) {
+		let e = Ng.get(t.target), n = Math.round(t.contentRect.width);
+		e && n > 0 && Math.abs(n - e.width) >= 2 && (e.width = n, e.set(n));
+	}
+}), Fg = (e, t) => {
+	let [n, r] = e.local("chart-width", 0);
+	fg(n);
+	let i = t();
+	return G`<div class=${Y(e, "chart-wrap")} data-type=${e.node.typeName} ${lg((e) => {
+		if (!e || !Pg) return;
+		let t = Ng.get(e);
+		t ? (t.set = r, t.width && Math.abs(t.width - n) >= 2 && queueMicrotask(() => r(t.width))) : (Ng.set(e, {
+			width: 0,
+			set: r
+		}), Pg.observe(e));
+	})}>${i}</div>`;
+}, Ig = (e) => (t) => {
 	let n = t.props;
-	return Cg(t, lg(xg(n.labels), bg(n.series), {
+	return Fg(t, () => yg(jg(n.labels), Ag(n.series), {
 		kind: e,
 		variant: n.variant,
 		xLabel: Z(n.xLabel) || void 0,
 		yLabel: Z(n.yLabel) || void 0,
 		height: n.height
 	}));
-}, Tg = (e) => {
+}, Lg = (e) => {
 	let t = e.props;
-	return Cg(e, ug(xg(t.labels), bg(t.series), {
+	return Fg(e, () => bg(jg(t.labels), Ag(t.series), {
 		variant: t.variant,
 		xLabel: Z(t.xLabel) || void 0,
 		yLabel: Z(t.yLabel) || void 0
 	}));
-}, Eg = (e) => {
+}, Rg = (e) => {
 	let t = e.props;
-	return Cg(e, dg(xg(t.labels), bg(t.series)));
-}, Dg = (e) => {
+	return Fg(e, () => xg(jg(t.labels), Ag(t.series)));
+}, zg = (e) => {
 	let t = e.props;
-	return Cg(e, pg(xg(t.labels), Sg(t.values), {
+	return Fg(e, () => Cg(jg(t.labels), Mg(t.values), {
 		variant: t.variant,
 		appearance: t.appearance
 	}));
-}, Og = (e) => {
+}, Bg = (e) => {
 	let t = e.props;
-	return Cg(e, mg(xg(t.labels), Sg(t.values)));
-}, kg = (e) => {
+	return Fg(e, () => wg(jg(t.labels), Mg(t.values)));
+}, Vg = (e) => {
 	let t = e.props;
-	return Cg(e, hg(xg(t.labels), Sg(t.values)));
-}, Ag = (e) => {
-	let t = e.props;
-	return Cg(e, gg(th(t.datasets, "ScatterSeries").map((e) => ({
+	return Fg(e, () => Tg(jg(t.labels), Mg(t.values)));
+}, Hg = (e) => {
+	let t = e.props, n = th(t.datasets, "ScatterSeries").map((e) => ({
 		name: Z(e.props.name),
 		points: th(e.props.points, "Point").map((e) => ({
 			x: Number(e.props.x),
 			y: Number(e.props.y),
 			...e.props.z == null ? {} : { z: Number(e.props.z) }
 		})).filter((e) => Number.isFinite(e.x) && Number.isFinite(e.y))
-	})), {
+	}));
+	return Fg(e, () => Eg(n, {
 		xLabel: Z(t.xLabel) || void 0,
 		yLabel: Z(t.yLabel) || void 0
 	}));
-}, jg = () => q, Mg = {
-	Table: _g,
-	Col: vg,
-	EditableTable: yg,
-	BarChart: wg("bar"),
-	LineChart: wg("line"),
-	AreaChart: wg("area"),
-	RadarChart: Eg,
-	HorizontalBarChart: Tg,
-	Series: jg,
-	PieChart: Dg,
-	RadialChart: Og,
-	SingleStackedBarChart: kg,
+}, Ug = () => q, Wg = {
+	Table: Dg,
+	Col: Og,
+	EditableTable: kg,
+	BarChart: Ig("bar"),
+	LineChart: Ig("line"),
+	AreaChart: Ig("area"),
+	RadarChart: Rg,
+	HorizontalBarChart: Lg,
+	Series: Ug,
+	PieChart: zg,
+	RadialChart: Bg,
+	SingleStackedBarChart: Vg,
 	Slice: (e) => {
 		let t = e.props;
 		return G`<span class=${Y(e, "legend slice-item")}><span><i style="background:var(--oui-series-1)"></i>${Z(t.category)} <b>${Z(t.value)}</b></span></span>`;
 	},
-	ScatterChart: Ag,
-	ScatterSeries: jg,
-	Point: jg
-}, Ng = (e) => e ? G`<span class="error-text">${e}</span>` : q, Pg = (e) => {
+	ScatterChart: Hg,
+	ScatterSeries: Ug,
+	Point: Ug
+}, Gg = (e) => e ? G`<span class="error-text">${e}</span>` : q, Kg = (e) => {
 	let t = e.props;
 	return e.inForm(String(t.name), () => G`<form class=${Y(e, "form")} @submit=${(e) => e.preventDefault()} novalidate>
       ${e.renderNode(t.fields)} ${t.buttons ? G`<div class="form-buttons">${e.renderNode(t.buttons)}</div>` : q}
     </form>`);
-}, Fg = (e) => {
+}, qg = (e) => {
 	let t = e.props;
 	return G`<div class=${Y(e, "form-control")} role="group" aria-label=${Z(t.label)}>
     <span class="label">${Z(t.label)}</span>
     ${e.renderNode(t.input)} ${t.hint ? G`<span class="hint">${Z(t.hint)}</span>` : q}
   </div>`;
-}, Ig = (e) => {
+}, Jg = (e) => {
 	let t = e.props, n = Hm(e, t.name, t.value, "input"), r = Um(e, t.name, t.rules);
 	return G`<div class=${Y(e, "field")}>
     <input
@@ -11642,9 +11762,9 @@ var xg = (e) => X(e).map((e) => Z(e)), Sg = (e) => X(e).map((e) => e && typeof e
 	}}
       @blur=${(e) => r.validate(e.target.value)}
     />
-    ${Ng(r.error)}
+    ${Gg(r.error)}
   </div>`;
-}, Lg = (e) => {
+}, Yg = (e) => {
 	let t = e.props, n = Hm(e, t.name, t.value, "textarea"), r = Um(e, t.name, t.rules);
 	return G`<div class=${Y(e, "field")}>
     <textarea
@@ -11661,9 +11781,9 @@ var xg = (e) => X(e).map((e) => Z(e)), Sg = (e) => X(e).map((e) => e && typeof e
 	}}
       @blur=${(e) => r.validate(e.target.value)}
     ></textarea>
-    ${Ng(r.error)}
+    ${Gg(r.error)}
   </div>`;
-}, Rg = (e) => {
+}, Xg = (e) => {
 	let t = e.props, n = Hm(e, t.name, t.value, "select"), r = Um(e, t.name, t.rules), i = th(t.items, "SelectItem"), a = n.value == null ? "" : String(n.value);
 	return G`<div class=${Y(e, `field ${t.size === "small" ? "small" : ""}`)}>
     <select
@@ -11679,9 +11799,9 @@ var xg = (e) => X(e).map((e) => Z(e)), Sg = (e) => X(e).map((e) => e && typeof e
       <option value="" ?selected=${!a} disabled>${Z(t.placeholder) || "Choose..."}</option>
       ${i.map((e) => G`<option value=${Z(e.props.value)} ?selected=${a === Z(e.props.value)}>${Z(e.props.label)}</option>`)}
     </select>
-    ${Ng(r.error)}
+    ${Gg(r.error)}
   </div>`;
-}, zg = () => q, Bg = (e) => {
+}, Zg = () => q, Qg = (e) => {
 	let t = e.props, n = Hm(e, t.name, t.value, "datepicker"), r = Um(e, t.name, t.rules), i = (e) => typeof e == "string" ? e.slice(0, 10) : e instanceof Date && !Number.isNaN(e.getTime()) ? e.toISOString().slice(0, 10) : "", a = (e) => {
 		n.setValue(e), r.validate(e);
 	};
@@ -11699,16 +11819,16 @@ var xg = (e) => X(e).map((e) => Z(e)), Sg = (e) => X(e).map((e) => e && typeof e
 			...t,
 			to: e.target.value
 		})} />
-      ${Ng(r.error)}
+      ${Gg(r.error)}
     </div>`;
 	}
 	return G`<div class=${Y(e, "field")}>
     <input type="date" name=${t.name} aria-label=${t.name} .value=${i(n.value)} ?disabled=${e.streaming}
       class=${ch({ invalid: !!r.error })}
       @change=${(e) => a(e.target.value)} />
-    ${Ng(r.error)}
+    ${Gg(r.error)}
   </div>`;
-}, Vg = (e) => {
+}, $g = (e) => {
 	let t = e.props, n = Hm(e, t.name, t.value, "slider"), r = Number.isFinite(Number(t.min)) ? Number(t.min) : 0, i = Number.isFinite(Number(t.max)) && Number(t.max) > r ? Number(t.max) : r + 100, a = Number(t.step) > 0 ? Number(t.step) : t.variant === "discrete" ? Math.max(1, (i - r) / 10) : 1, o = n.value ?? t.defaultValue, s = (Array.isArray(o) ? eh(o) : o == null ? [] : [Number(o)]).filter(Number.isFinite), c = s.length ? s.slice(0, 2) : [r], l = (e) => String((Math.min(Math.max(e, r), i) - r) / (i - r)), u = (e, t) => {
 		let r = [...c];
 		r[e] = t, r.length === 2 && r[0] > r[1] && r.reverse(), n.setValue(r);
@@ -11739,12 +11859,12 @@ var xg = (e) => X(e).map((e) => Z(e)), Sg = (e) => X(e).map((e) => e && typeof e
     </div>
   </div>`;
 };
-function Hg(e, t) {
+function e_(e, t) {
 	let n = e && typeof e == "object" ? e : {};
 	return Object.fromEntries(t.map((e) => [String(e.props.name), n[e.props.name] ?? !!e.props.defaultChecked]));
 }
-function Ug(e, t) {
-	let n = e.props, r = th(n.items, t === "checkbox" ? "CheckBoxItem" : "SwitchItem"), i = Hm(e, n.name, n.value, t === "checkbox" ? "checkboxgroup" : "switchgroup"), a = Um(e, n.name, n.rules), o = Hg(i.value, r);
+function t_(e, t) {
+	let n = e.props, r = th(n.items, t === "checkbox" ? "CheckBoxItem" : "SwitchItem"), i = Hm(e, n.name, n.value, t === "checkbox" ? "checkboxgroup" : "switchgroup"), a = Um(e, n.name, n.rules), o = e_(i.value, r);
 	return G`<div class=${Y(e, `check-group ${t} ${t === "switch" && (n.variant === "card" || n.variant === "sunk") ? n.variant : "clear"}`)} role="group">
     ${r.map((n) => {
 		let s = String(n.props.name);
@@ -11757,7 +11877,7 @@ function Ug(e, t) {
           ?disabled=${e.streaming}
           @change=${(e) => {
 			let t = {
-				...Hg(i.value, r),
+				...e_(i.value, r),
 				[s]: e.target.checked
 			};
 			i.setValue(t), a.validate(t);
@@ -11769,10 +11889,10 @@ function Ug(e, t) {
         </span>
       </label>`;
 	})}
-    ${Ng(a.error)}
+    ${Gg(a.error)}
   </div>`;
 }
-var Wg = (e) => Ug(e, "checkbox"), Gg = (e) => Ug(e, "switch"), Kg = (e) => {
+var n_ = (e) => t_(e, "checkbox"), r_ = (e) => t_(e, "switch"), i_ = (e) => {
 	let t = e.props, n = th(t.items, "RadioItem"), r = Hm(e, t.name, t.value, "radiogroup"), i = Um(e, t.name, t.rules), a = r.value ?? t.defaultValue;
 	return G`<div class=${Y(e, "check-group radio")} role="radiogroup">
     ${n.map((n) => G`<label class="check-item">
@@ -11791,10 +11911,10 @@ var Wg = (e) => Ug(e, "checkbox"), Gg = (e) => Ug(e, "switch"), Kg = (e) => {
           ${n.props.description ? G`<span>${Z(n.props.description)}</span>` : q}
         </span>
       </label>`)}
-    ${Ng(i.error)}
+    ${Gg(i.error)}
   </div>`;
 };
-function qg(e, t) {
+function a_(e, t) {
 	let n = e.props, r = n.type !== "single", i = Hm(e, n.name, void 0, t), a = Um(e, n.name, n.rules), o = n.defaultValue ?? (r ? [] : ""), s = i.value ?? o, c = new Set((Array.isArray(s) ? s : s ? [s] : []).map(String));
 	return {
 		multiple: r,
@@ -11810,8 +11930,8 @@ function qg(e, t) {
 		error: a.error
 	};
 }
-var Jg = (e) => {
-	let t = qg(e, "Chips"), n = th(e.props.items, "ChipItem").filter((e) => e.props.value);
+var o_ = (e) => {
+	let t = a_(e, "Chips"), n = th(e.props.items, "ChipItem").filter((e) => e.props.value);
 	return G`<div class=${Y(e, "chips")} role="group">
     ${n.map((n) => {
 		let r = String(n.props.value), i = t.chosen.has(r);
@@ -11828,10 +11948,10 @@ var Jg = (e) => {
         ${Th(n.props.icon)}${Z(n.props.label)}
       </button>`;
 	})}
-    ${Ng(t.error)}
+    ${Gg(t.error)}
   </div>`;
-}, Yg = (e) => {
-	let t = qg(e, "OptionCards"), n = th(e.props.items, "OptionCard").filter((e) => e.props.value);
+}, s_ = (e) => {
+	let t = a_(e, "OptionCards"), n = th(e.props.items, "OptionCard").filter((e) => e.props.value);
 	return G`<div class=${Y(e, "option-cards")} role="group">
     ${n.map((n) => {
 		let r = String(n.props.value), i = t.chosen.has(r), a = n.props.topContent;
@@ -11850,21 +11970,21 @@ var Jg = (e) => {
         ${n.props.subtitle ? G`<span>${Z(n.props.subtitle)}</span>` : q}
       </button>`;
 	})}
-    ${Ng(t.error)}
+    ${Gg(t.error)}
   </div>`;
 };
-function Xg(e) {
+function c_(e) {
 	return !e?.steps || e.steps.some((e) => e.type === ol.ToAssistant || e.type === "custom_action" || e.type === ol.Run && e.refType === "mutation");
 }
-var Zg = /* @__PURE__ */ new WeakMap();
-function Qg(e, t, n, r) {
+var l_ = /* @__PURE__ */ new WeakMap();
+function u_(e, t, n, r) {
 	let i = e.node.componentId ?? e.node.statementId ?? t;
 	return {
-		running: Zg.get(e.surface)?.has(i) ?? !1,
+		running: l_.get(e.surface)?.has(i) ?? !1,
 		onClick: async () => {
-			if (e.form && r && Xg(n) && !e.form.validator.validateForm()) return;
-			let a = Zg.get(e.surface) ?? /* @__PURE__ */ new Set();
-			Zg.set(e.surface, a), a.add(i), e.surface.requestUpdate();
+			if (e.form && r && c_(n) && !e.form.validator.validateForm()) return;
+			let a = l_.get(e.surface) ?? /* @__PURE__ */ new Set();
+			l_.set(e.surface, a), a.add(i), e.surface.requestUpdate();
 			try {
 				await e.view.triggerAction(t, e.form?.name, n);
 			} finally {
@@ -11873,39 +11993,39 @@ function Qg(e, t, n, r) {
 		}
 	};
 }
-var $g = {
+var d_ = {
 	"extra-small": "xs",
 	small: "small",
 	medium: "",
 	large: "large"
-}, e_ = {
-	Form: Pg,
-	FormControl: Fg,
-	Input: Ig,
-	TextArea: Lg,
-	Select: Rg,
-	SelectItem: zg,
-	DatePicker: Bg,
-	Slider: Vg,
-	CheckBoxGroup: Wg,
-	CheckBoxItem: zg,
-	RadioGroup: Kg,
-	RadioItem: zg,
-	SwitchGroup: Gg,
-	SwitchItem: zg,
-	Chips: Jg,
-	ChipItem: zg,
-	OptionCards: Yg,
-	OptionCard: zg,
+}, f_ = {
+	Form: Kg,
+	FormControl: qg,
+	Input: Jg,
+	TextArea: Yg,
+	Select: Xg,
+	SelectItem: Zg,
+	DatePicker: Qg,
+	Slider: $g,
+	CheckBoxGroup: n_,
+	CheckBoxItem: Zg,
+	RadioGroup: i_,
+	RadioItem: Zg,
+	SwitchGroup: r_,
+	SwitchItem: Zg,
+	Chips: o_,
+	ChipItem: Zg,
+	OptionCards: s_,
+	OptionCard: Zg,
 	Button: (e) => {
-		let t = e.props, n = t.variant === "secondary" || t.variant === "tertiary" ? t.variant : "primary", { running: r, onClick: i } = Qg(e, Z(t.label), t.action, n === "primary");
+		let t = e.props, n = t.variant === "secondary" || t.variant === "tertiary" ? t.variant : "primary", { running: r, onClick: i } = u_(e, Z(t.label), t.action, n === "primary");
 		return G`<button
     type="button"
     class=${ch({
 			btn: !0,
 			[n]: !0,
 			destructive: t.type === "destructive",
-			[$g[t.size] ?? ""]: !!$g[t.size],
+			[d_[t.size] ?? ""]: !!d_[t.size],
 			busy: r
 		})}
     ?disabled=${e.streaming || r}
@@ -11919,7 +12039,7 @@ var $g = {
 		return G`<div class=${Y(e, `buttons ${t.direction === "column" ? "column" : ""}`)}>${e.renderNode(t.buttons)}</div>`;
 	},
 	IconButton: (e) => {
-		let t = e.props, n = t.variant === "primary" || t.variant === "tertiary" ? t.variant : "secondary", r = Z(t.name), { running: i, onClick: a } = Qg(e, r, t.action, n === "primary");
+		let t = e.props, n = t.variant === "primary" || t.variant === "tertiary" ? t.variant : "secondary", r = Z(t.name), { running: i, onClick: a } = u_(e, r, t.action, n === "primary");
 		return G`<button
     type="button"
     class=${ch({
@@ -11927,7 +12047,7 @@ var $g = {
 			"icon-only": !0,
 			[n]: !0,
 			circle: t.shape === "circle",
-			[$g[t.size] ?? ""]: !!$g[t.size]
+			[d_[t.size] ?? ""]: !!d_[t.size]
 		})}
     aria-label=${r}
     title=${r}
@@ -11937,84 +12057,7 @@ var $g = {
     ${Th(t.icon)}
   </button>`;
 	}
-}, t_ = (e, t) => {
-	let n = e._$AN;
-	if (n === void 0) return !1;
-	for (let e of n) e._$AO?.(t, !1), t_(e, t);
-	return !0;
-}, n_ = (e) => {
-	let t, n;
-	do {
-		if ((t = e._$AM) === void 0) break;
-		n = t._$AN, n.delete(e), e = t;
-	} while (n?.size === 0);
-}, r_ = (e) => {
-	for (let t; t = e._$AM; e = t) {
-		let n = t._$AN;
-		if (n === void 0) t._$AN = n = /* @__PURE__ */ new Set();
-		else if (n.has(e)) break;
-		n.add(e), o_(t);
-	}
-};
-function i_(e) {
-	this._$AN === void 0 ? this._$AM = e : (n_(this), this._$AM = e, r_(this));
-}
-function a_(e, t = !1, n = 0) {
-	let r = this._$AH, i = this._$AN;
-	if (i !== void 0 && i.size !== 0) {
-		if (t) {
-			if (Array.isArray(r)) for (let e = n; e < r.length; e++) t_(r[e], !1), n_(r[e]);
-			else r != null && (t_(r, !1), n_(r));
-		} else t_(this, e);
-	}
-}
-var o_ = (e) => {
-	e.type == Up.CHILD && (e._$AP ??= a_, e._$AQ ??= i_);
-}, s_ = class extends Gp {
-	constructor() {
-		super(...arguments), this._$AN = void 0;
-	}
-	_$AT(e, t, n) {
-		super._$AT(e, t, n), r_(this), this.isConnected = e._$AU;
-	}
-	_$AO(e, t = !0) {
-		e !== this.isConnected && (this.isConnected = e, e ? this.reconnected?.() : this.disconnected?.()), t && (t_(this, e), n_(this));
-	}
-	setValue(e) {
-		if (qp(this._$Ct)) this._$Ct._$AI(e, this);
-		else {
-			let t = [...this._$Ct._$AH];
-			t[this._$Ci] = e, this._$Ct._$AI(t, this, 0);
-		}
-	}
-	disconnected() {}
-	reconnected() {}
-}, c_ = /* @__PURE__ */ new WeakMap(), l_ = Wp(class extends s_ {
-	render(e) {
-		return q;
-	}
-	update(e, [t]) {
-		let n = t !== this.G;
-		return n && this.rt(void 0), (n || this.lt !== this.ct) && (this.G = t, this.ht = e.options?.host, this.rt(this.ct = e.element)), q;
-	}
-	rt(e) {
-		if (this.G !== void 0) {
-			if (this.isConnected || (e = void 0), typeof this.G == "function") {
-				let t = this.ht ?? globalThis, n = c_.get(t);
-				n === void 0 && (n = /* @__PURE__ */ new WeakMap(), c_.set(t, n)), n.get(this.G) !== void 0 && this.G.call(this.ht, void 0), n.set(this.G, e), e !== void 0 && this.G.call(this.ht, e);
-			} else this.G.value = e;
-		}
-	}
-	get lt() {
-		return typeof this.G == "function" ? c_.get(this.ht ?? globalThis)?.get(this.G) : this.G?.value;
-	}
-	disconnected() {
-		this.lt === this.ct && this.rt(void 0);
-	}
-	reconnected() {
-		this.rt(this.ct);
-	}
-}), u_ = {
+}, p_ = {
 	Stack: (e) => {
 		let t = e.props;
 		return G`<div class=${Y(e, "stack")} style=${cm(ah(t, {
@@ -12090,7 +12133,7 @@ var o_ = (e) => {
 			behavior: "smooth"
 		});
 		return G`<div class=${Y(e, "carousel")}>
-    <div class="carousel-track" ${l_((e) => n = e)}>
+    <div class="carousel-track" ${lg((e) => n = e)}>
       ${t.map((t) => G`<div class="carousel-slide">${e.renderNode(t)}</div>`)}
     </div>
     ${t.length > 1 ? G`<div class="carousel-nav">
@@ -12112,7 +12155,7 @@ var o_ = (e) => {
 		return G`<dialog
     class=${`modal ${t.size === "sm" || t.size === "lg" ? t.size : "md"}`}
     aria-label=${Z(t.title)}
-    ${l_((e) => {
+    ${lg((e) => {
 			let t = e;
 			t && typeof t.showModal == "function" && (r && !t.open && t.showModal(), !r && t.open && t.close());
 		})}
@@ -12126,7 +12169,7 @@ var o_ = (e) => {
     <div class="modal-body">${r ? e.renderNode(t.children) : q}</div>
   </dialog>`;
 	}
-}, d_ = {
+}, m_ = {
 	Panel: (e) => {
 		let t = e.props;
 		return G`<section class="panel oui">
@@ -12242,14 +12285,14 @@ var o_ = (e) => {
     .pending=${n}
   ></openui-ha-card>`;
 	}
-}, f_ = {
-	...u_,
+}, h_ = {
+	...p_,
 	...Fh,
-	...Mg,
-	...e_,
+	...Wg,
+	...f_,
 	...eg,
-	...d_
-}, p_ = I({
+	...m_
+}, g_ = I({
 	text: j(),
 	size: R([
 		"small",
@@ -12258,17 +12301,17 @@ var o_ = (e) => {
 		"small-heavy",
 		"large-heavy"
 	]).optional()
-}), m_ = I({
+}), __ = I({
 	textMarkdown: j(),
 	variant: R([
 		"clear",
 		"card",
 		"sunk"
 	]).optional()
-}), h_ = I({
+}), v_ = I({
 	title: j().optional(),
 	subtitle: j().optional()
-}), g_ = I({
+}), y_ = I({
 	variant: R([
 		"info",
 		"warning",
@@ -12279,7 +12322,7 @@ var o_ = (e) => {
 	title: j(),
 	description: j(),
 	visible: Dc(P().optional())
-}), __ = I({
+}), b_ = I({
 	variant: R([
 		"neutral",
 		"info",
@@ -12289,59 +12332,59 @@ var o_ = (e) => {
 	]).optional(),
 	title: j().optional(),
 	description: j().optional()
-}), v_ = I({
+}), x_ = I({
 	language: j(),
 	codeString: j()
-}), y_ = I({
+}), S_ = I({
 	alt: j(),
 	src: j().optional()
-}), b_ = I({
+}), C_ = I({
 	src: j(),
 	alt: j().optional()
-}), x_ = I({ images: F(I({
+}), w_ = I({ images: F(I({
 	src: j(),
 	alt: j().optional(),
 	details: j().optional()
-})) }), S_ = I({
+})) }), T_ = I({
 	orientation: R(["horizontal", "vertical"]).optional(),
 	decorative: P().optional()
-}), C_ = I({
+}), E_ = I({
 	category: j(),
 	values: F(N().nullable())
-}), w_ = I({
+}), D_ = I({
 	labels: F(j()),
-	series: F(C_),
+	series: F(E_),
 	variant: R(["grouped", "stacked"]).optional(),
 	xLabel: j().optional(),
 	yLabel: j().optional()
-}), T_ = I({
+}), O_ = I({
 	labels: F(j()),
-	series: F(C_)
-}), E_ = I({
+	series: F(E_)
+}), k_ = I({
 	labels: F(j()),
 	values: F(N()),
 	variant: R(["pie", "donut"]).optional(),
 	appearance: R(["circular", "semiCircular"]).optional()
-}), D_ = I({
+}), A_ = I({
 	labels: F(j()),
 	values: F(N())
-}), O_ = I({
+}), j_ = I({
 	labels: F(j()),
 	values: F(N())
-}), k_ = I({
+}), M_ = I({
 	x: N(),
 	y: N(),
 	z: N().optional()
-}), A_ = I({
+}), N_ = I({
 	name: j(),
-	points: F(k_)
-}), j_ = I({
-	datasets: F(A_),
+	points: F(M_)
+}), P_ = I({
+	datasets: F(N_),
 	xLabel: j().optional(),
 	yLabel: j().optional()
-}), M_ = I({
+}), F_ = I({
 	labels: F(j()),
-	series: F(C_),
+	series: F(E_),
 	variant: R([
 		"linear",
 		"natural",
@@ -12350,16 +12393,16 @@ var o_ = (e) => {
 	xLabel: j().optional(),
 	yLabel: j().optional(),
 	height: N().optional()
-}), N_ = I({
+}), I_ = I({
 	labels: F(j()),
-	series: F(C_),
+	series: F(E_),
 	variant: R(["grouped", "stacked"]).optional(),
 	xLabel: j().optional(),
 	yLabel: j().optional(),
 	height: N().optional()
-}), P_ = I({
+}), L_ = I({
 	labels: F(j()),
-	series: F(C_),
+	series: F(E_),
 	variant: R([
 		"linear",
 		"natural",
@@ -12368,7 +12411,7 @@ var o_ = (e) => {
 	xLabel: j().optional(),
 	yLabel: j().optional(),
 	height: N().optional()
-}), F_ = I({
+}), R_ = I({
 	label: j(),
 	data: Bs(),
 	type: R([
@@ -12376,14 +12419,14 @@ var o_ = (e) => {
 		"number",
 		"action"
 	]).optional()
-}), I_ = I({ columns: F(F_) }), L_ = I({
+}), z_ = I({ columns: F(R_) }), B_ = I({
 	tags: F(j()),
 	size: R([
 		"sm",
 		"md",
 		"lg"
 	]).optional()
-}), R_ = I({
+}), V_ = I({
 	label: j(),
 	action: dl().optional(),
 	variant: R([
@@ -12398,10 +12441,10 @@ var o_ = (e) => {
 		"medium",
 		"large"
 	]).optional()
-}), z_ = I({
-	buttons: F(R_),
+}), H_ = I({
+	buttons: F(V_),
 	direction: R(["row", "column"]).optional()
-}), B_ = I({
+}), U_ = I({
 	name: j(),
 	placeholder: j().optional(),
 	type: R([
@@ -12423,7 +12466,7 @@ var o_ = (e) => {
 		pattern: j().optional()
 	}).optional(),
 	value: Dc(j().optional())
-}), V_ = I({
+}), W_ = I({
 	name: j(),
 	placeholder: j().optional(),
 	rows: N().optional(),
@@ -12439,12 +12482,12 @@ var o_ = (e) => {
 		pattern: j().optional()
 	}).optional(),
 	value: Dc(j().optional())
-}), H_ = I({
+}), G_ = I({
 	value: j(),
 	label: j()
-}), U_ = I({
+}), K_ = I({
 	name: j(),
-	items: F(H_),
+	items: F(G_),
 	placeholder: j().optional(),
 	rules: I({
 		required: P().optional(),
@@ -12463,7 +12506,7 @@ var o_ = (e) => {
 		"medium",
 		"large"
 	]).optional()
-}), W_ = I({
+}), q_ = I({
 	name: j(),
 	mode: R(["single", "range"]).optional(),
 	rules: I({
@@ -12478,7 +12521,7 @@ var o_ = (e) => {
 		pattern: j().optional()
 	}).optional(),
 	value: Dc(Hs().optional())
-}), G_ = I({
+}), J_ = I({
 	name: j(),
 	variant: R(["continuous", "discrete"]),
 	min: N(),
@@ -12498,14 +12541,14 @@ var o_ = (e) => {
 		pattern: j().optional()
 	}).optional(),
 	value: Dc(F(N()).optional())
-}), K_ = I({
+}), Y_ = I({
 	label: j(),
 	description: j(),
 	name: j(),
 	defaultChecked: P().optional()
-}), q_ = I({
+}), X_ = I({
 	name: j(),
-	items: F(K_),
+	items: F(Y_),
 	rules: I({
 		required: P().optional(),
 		email: P().optional(),
@@ -12518,13 +12561,13 @@ var o_ = (e) => {
 		pattern: j().optional()
 	}).optional(),
 	value: Dc(Zs(j(), P()).optional())
-}), J_ = I({
+}), Z_ = I({
 	label: j(),
 	description: j(),
 	value: j()
-}), Y_ = I({
+}), Q_ = I({
 	name: j(),
-	items: F(J_),
+	items: F(Z_),
 	defaultValue: j().optional(),
 	rules: I({
 		required: P().optional(),
@@ -12538,18 +12581,18 @@ var o_ = (e) => {
 		pattern: j().optional()
 	}).optional(),
 	value: Dc(j().optional())
-}), X_ = I({
+}), $_ = I({
 	name: j().describe("lucide-react icon name in kebab-case (e.g. 'circle-check', 'rocket')."),
 	category: j().optional().describe("Optional icon category (e.g. 'finance', 'charts', 'security', 'travel', 'people', 'time') used to pick a topical fallback icon when `name` doesn't resolve.")
-}), Z_ = I({
+}), e1 = I({
 	value: j(),
 	label: j(),
-	icon: X_.optional(),
+	icon: $_.optional(),
 	disabled: P().optional()
-}), Q_ = I({
+}), t1 = I({
 	name: j(),
 	type: R(["single", "multiple"]).default("multiple"),
-	items: F(Z_).default([]),
+	items: F(e1).default([]),
 	rules: I({
 		required: P().optional(),
 		email: P().optional(),
@@ -12562,16 +12605,16 @@ var o_ = (e) => {
 		pattern: j().optional()
 	}).optional(),
 	defaultValue: L([j(), F(j())]).optional()
-}), $_ = I({
+}), n1 = I({
 	value: j(),
 	title: j(),
 	subtitle: j().optional(),
-	topContent: L([X_, y_]).optional(),
+	topContent: L([$_, S_]).optional(),
 	disabled: P().optional()
-}), e1 = I({
+}), r1 = I({
 	name: j(),
 	type: R(["single", "multiple"]).default("single"),
-	items: F($_).default([]),
+	items: F(n1).default([]),
 	rules: I({
 		required: P().optional(),
 		email: P().optional(),
@@ -12584,27 +12627,27 @@ var o_ = (e) => {
 		pattern: j().optional()
 	}).optional(),
 	defaultValue: L([j(), F(j())]).optional()
-}), t1 = I({
+}), i1 = I({
 	label: j(),
 	input: L([
-		B_,
-		V_,
 		U_,
 		W_,
-		G_,
+		K_,
 		q_,
-		Y_,
+		J_,
+		X_,
 		Q_,
-		e1
+		t1,
+		r1
 	]),
 	hint: j().optional()
-}), n1 = I({
+}), a1 = I({
 	name: j(),
-	buttons: z_,
-	fields: F(t1).default([])
-}), r1 = I({
+	buttons: H_,
+	fields: F(i1).default([])
+}), o1 = I({
 	name: j(),
-	icon: X_,
+	icon: $_,
 	action: dl().optional(),
 	variant: R([
 		"primary",
@@ -12618,13 +12661,13 @@ var o_ = (e) => {
 		"large"
 	]).optional(),
 	shape: R(["square", "circle"]).optional()
-}), i1 = I({
+}), s1 = I({
 	title: j(),
 	details: j()
-}), a1 = I({ items: F(i1) }), o1 = I({
+}), c1 = I({ items: F(s1) }), l1 = I({
 	heading: j(),
 	description: j().optional()
-}), s1 = I({
+}), u1 = I({
 	rows: F(I({
 		left: j(),
 		right: j(),
@@ -12641,7 +12684,7 @@ var o_ = (e) => {
 		right: j(),
 		rightVariant: R(["text", "number"]).default("text")
 	}).optional()
-}), c1 = I({
+}), d1 = I({
 	name: j().default(""),
 	columns: F(I({
 		type: R([
@@ -12663,8 +12706,8 @@ var o_ = (e) => {
 		id: j(),
 		values: F(L([j(), N()]))
 	})).default([])
-}), l1 = I({
-	icon: X_,
+}), f1 = I({
+	icon: $_,
 	iconVariant: R([
 		"neutral",
 		"info",
@@ -12689,7 +12732,7 @@ var o_ = (e) => {
 	subtitle: j().optional(),
 	bold: P().default(!1),
 	layout: R(["horizontal", "vertical"]).default("horizontal")
-}), u1 = I({
+}), p1 = I({
 	src: j(),
 	alt: j().optional(),
 	title: j(),
@@ -12697,70 +12740,70 @@ var o_ = (e) => {
 	bold: P().default(!1),
 	layout: R(["horizontal", "vertical"]).default("horizontal"),
 	imageSize: N().optional()
-}), d1 = I({
-	variant: R(["text", "number"]).default("text"),
-	value: j(),
-	subtext: j().optional(),
-	subtextVariant: R([
-		"text",
-		"number",
-		"metric"
-	]).default("text"),
-	size: R([
-		"xs",
-		"sm",
-		"md",
-		"lg"
-	]).default("sm")
-}), f1 = I({
-	variant: R(["text", "number"]).default("text"),
-	value: j(),
-	subtext: j().optional(),
-	subtextVariant: R([
-		"text",
-		"number",
-		"metric"
-	]).default("text"),
-	size: R([
-		"xs",
-		"sm",
-		"md",
-		"lg"
-	]).default("sm")
-}), p1 = I({
-	id: j().optional(),
-	lhs: L([l1, u1]),
-	rhs: L([d1, f1]).optional()
 }), m1 = I({
-	items: F(p1).min(2),
+	variant: R(["text", "number"]).default("text"),
+	value: j(),
+	subtext: j().optional(),
+	subtextVariant: R([
+		"text",
+		"number",
+		"metric"
+	]).default("text"),
+	size: R([
+		"xs",
+		"sm",
+		"md",
+		"lg"
+	]).default("sm")
+}), h1 = I({
+	variant: R(["text", "number"]).default("text"),
+	value: j(),
+	subtext: j().optional(),
+	subtextVariant: R([
+		"text",
+		"number",
+		"metric"
+	]).default("text"),
+	size: R([
+		"xs",
+		"sm",
+		"md",
+		"lg"
+	]).default("sm")
+}), g1 = I({
+	id: j().optional(),
+	lhs: L([f1, p1]),
+	rhs: L([m1, h1]).optional()
+}), _1 = I({
+	items: F(g1).min(2),
 	layout: R(["grid"]).default("grid"),
 	responsive: P().default(!0),
 	action: dl().optional(),
 	gap: L([N(), j()]).optional()
-}), h1 = I({
+}), v1 = I({
 	value: j(),
 	subtext: j().optional(),
 	trend: I({
 		direction: R(["up", "down"]),
 		value: N()
 	}).optional()
-}), g1 = I({
+}), y1 = I({
 	id: j().optional(),
 	top: L([
-		l1,
-		u1,
-		d1
+		f1,
+		p1,
+		m1
 	]),
-	bottom: h1.optional()
-}), _1 = I({
-	items: F(g1).min(2),
+	bottom: v1.optional()
+}), b1 = I({
+	items: F(y1).min(2),
 	layout: R(["grid", "carousel"]).default("grid"),
 	responsive: P().default(!0),
 	action: dl().optional(),
 	gap: L([N(), j()]).optional()
-}), v1 = I({
+}), x1 = I({
 	text: j(),
-	icon: X_.optional(),
+	icon: $_.optional(),
 	size: R([
 		"sm",
 		"md",
@@ -12773,26 +12816,26 @@ var o_ = (e) => {
 		"warning",
 		"danger"
 	]).optional()
-}), y1 = I({
+}), S1 = I({
 	id: j().optional(),
-	title: L([j(), v1]),
+	title: L([j(), x1]),
 	body: j().optional(),
 	bgColor: R(["gray"]).optional(),
 	bgImageSrc: j().optional(),
 	bgImageAlt: j().optional()
-}), b1 = I({
-	items: F(y1).min(2),
+}), C1 = I({
+	items: F(S1).min(2),
 	layout: R(["grid", "carousel"]).default("grid"),
 	responsive: P().default(!0),
 	action: dl().optional(),
 	gap: L([N(), j()]).optional()
-}), x1 = I({
+}), w1 = I({
 	src: j(),
 	alt: j().optional(),
 	title: j(),
 	subtitle: j().optional(),
 	bold: P().default(!1)
-}), S1 = I({
+}), T1 = I({
 	title: j(),
 	subtitle: j().optional(),
 	image: I({
@@ -12801,11 +12844,11 @@ var o_ = (e) => {
 	}).optional(),
 	actionLabel: j().optional(),
 	action: dl().optional()
-}), C1 = I({
-	items: F(S1),
+}), E1 = I({
+	items: F(T1),
 	variant: R(["number", "image"]).optional(),
 	size: R(["default", "small"]).optional()
-}), w1 = I({
+}), D1 = I({
 	value: j(),
 	subtext: j().optional(),
 	previousValue: j().optional(),
@@ -12813,57 +12856,54 @@ var o_ = (e) => {
 		direction: R(["up", "down"]),
 		value: N()
 	}).optional()
-}), T1 = I({
+}), O1 = I({
 	id: j().optional(),
 	header: L([
-		l1,
-		u1,
-		x1,
-		d1,
-		y_
+		f1,
+		p1,
+		w1,
+		m1,
+		S_
 	]).optional(),
 	body: F(L([
-		d1,
-		f1,
+		m1,
 		h1,
-		l1,
-		y_,
-		M_,
-		N_,
-		P_,
-		C1,
+		v1,
+		f1,
+		S_,
+		F_,
+		I_,
 		L_,
-		s1
+		E1,
+		B_,
+		u1
 	])).default([]),
 	footer: I({
-		price: L([f1, w1]).optional(),
-		button: R_.optional()
+		price: L([h1, D1]).optional(),
+		button: V_.optional()
 	}).optional()
-}), E1 = I({
-	items: F(T1).min(2),
+}), k1 = I({
+	items: F(O1).min(2),
 	layout: R(["grid", "carousel"]).default("grid"),
 	responsive: P().default(!0),
 	action: dl().optional(),
 	gap: L([N(), j()]).optional()
-}), D1 = I({
-	body: f1,
+}), A1 = I({
+	body: h1,
 	id: j().optional(),
 	bgImageSrc: j().optional(),
-	tag: v1.optional(),
+	tag: x1.optional(),
 	bgImageAlt: j().optional()
-}), O1 = I({
-	items: F(D1).min(2),
+}), j1 = I({
+	items: F(A1).min(2),
 	layout: R(["grid", "carousel"]).default("grid"),
 	responsive: P().default(!0),
 	action: dl().optional(),
 	gap: L([N(), j()]).optional()
-}), k1 = I({
+}), M1 = I({
 	value: j(),
 	trigger: j(),
 	content: F(L([
-		p_,
-		m_,
-		h_,
 		g_,
 		__,
 		v_,
@@ -12871,35 +12911,35 @@ var o_ = (e) => {
 		b_,
 		x_,
 		S_,
+		C_,
 		w_,
 		T_,
-		E_,
 		D_,
 		O_,
+		k_,
+		A_,
 		j_,
-		M_,
-		N_,
 		P_,
+		F_,
 		I_,
 		L_,
-		n1,
 		z_,
-		r1,
+		B_,
 		a1,
+		H_,
 		o1,
-		s1,
 		c1,
-		m1,
+		l1,
+		u1,
+		d1,
 		_1,
 		b1,
-		E1,
-		O1
+		C1,
+		k1,
+		j1
 	]))
-}), A1 = I({ items: F(k1) }), j1 = I({
+}), N1 = I({ items: F(M1) }), P1 = I({
 	children: F(F(L([
-		p_,
-		m_,
-		h_,
 		g_,
 		__,
 		v_,
@@ -12907,32 +12947,35 @@ var o_ = (e) => {
 		b_,
 		x_,
 		S_,
+		C_,
 		w_,
 		T_,
-		E_,
 		D_,
 		O_,
+		k_,
+		A_,
 		j_,
-		M_,
-		N_,
 		P_,
+		F_,
 		I_,
 		L_,
-		n1,
 		z_,
-		r1,
+		B_,
 		a1,
+		H_,
 		o1,
-		s1,
 		c1,
-		m1,
+		l1,
+		u1,
+		d1,
 		_1,
 		b1,
-		E1,
-		O1
+		C1,
+		k1,
+		j1
 	]))),
 	variant: R(["card", "sunk"]).optional()
-}), M1 = I({
+}), F1 = I({
 	children: F(Bs()),
 	direction: R(["row", "column"]).optional(),
 	gap: R([
@@ -12960,11 +13003,8 @@ var o_ = (e) => {
 		"evenly"
 	]).optional(),
 	wrap: P().optional()
-}), N1 = I({
+}), I1 = I({
 	children: F(L([
-		p_,
-		m_,
-		h_,
 		g_,
 		__,
 		v_,
@@ -12972,32 +13012,35 @@ var o_ = (e) => {
 		b_,
 		x_,
 		S_,
+		C_,
 		w_,
 		T_,
-		E_,
 		D_,
 		O_,
+		k_,
+		A_,
 		j_,
-		M_,
-		N_,
 		P_,
+		F_,
 		I_,
 		L_,
-		n1,
 		z_,
-		r1,
+		B_,
 		a1,
+		H_,
 		o1,
-		s1,
 		c1,
-		m1,
+		l1,
+		u1,
+		d1,
 		_1,
 		b1,
-		E1,
-		O1,
-		A1,
+		C1,
+		k1,
 		j1,
-		M1
+		N1,
+		P1,
+		F1
 	])),
 	variant: R([
 		"card",
@@ -13030,30 +13073,27 @@ var o_ = (e) => {
 		"evenly"
 	]).optional(),
 	wrap: P().optional()
-}), P1 = I({
+}), L1 = I({
 	category: j(),
 	value: N()
-}), F1 = I({ text: j() }), I1 = I({
+}), R1 = I({ text: j() }), z1 = I({
 	label: j().optional(),
 	description: j().optional(),
 	name: j(),
 	defaultChecked: P().optional()
-}), L1 = I({
+}), B1 = I({
 	name: j(),
-	items: F(I1),
+	items: F(z1),
 	variant: R([
 		"clear",
 		"card",
 		"sunk"
 	]).optional(),
 	value: Dc(Zs(j(), P()).optional())
-}), R1 = I({
+}), V1 = I({
 	value: j(),
 	trigger: j(),
 	content: F(L([
-		p_,
-		m_,
-		h_,
 		g_,
 		__,
 		v_,
@@ -13061,37 +13101,37 @@ var o_ = (e) => {
 		b_,
 		x_,
 		S_,
+		C_,
 		w_,
 		T_,
-		E_,
 		D_,
 		O_,
+		k_,
+		A_,
 		j_,
-		M_,
-		N_,
 		P_,
+		F_,
 		I_,
 		L_,
-		n1,
 		z_,
-		r1,
+		B_,
 		a1,
+		H_,
 		o1,
-		s1,
 		c1,
-		m1,
+		l1,
+		u1,
+		d1,
 		_1,
 		b1,
-		E1,
-		O1
+		C1,
+		k1,
+		j1
 	]))
-}), z1 = I({ items: F(R1) }), B1 = I({
+}), H1 = I({ items: F(V1) }), U1 = I({
 	title: j(),
 	open: Dc(P().optional()),
 	children: F(L([
-		p_,
-		m_,
-		h_,
 		g_,
 		__,
 		v_,
@@ -13099,447 +13139,450 @@ var o_ = (e) => {
 		b_,
 		x_,
 		S_,
+		C_,
 		w_,
 		T_,
-		E_,
 		D_,
 		O_,
+		k_,
+		A_,
 		j_,
-		M_,
-		N_,
 		P_,
+		F_,
 		I_,
 		L_,
-		n1,
 		z_,
-		r1,
+		B_,
 		a1,
+		H_,
 		o1,
-		s1,
 		c1,
-		m1,
+		l1,
+		u1,
+		d1,
 		_1,
 		b1,
-		E1,
-		O1
+		C1,
+		k1,
+		j1
 	])),
 	size: R([
 		"sm",
 		"md",
 		"lg"
 	]).optional()
-}), V1 = [
+}), W1 = [
 	{
 		name: "Card",
-		props: N1,
+		props: I1,
 		description: "Styled container. variant: \"card\" (default, elevated) | \"sunk\" (recessed) | \"clear\" (transparent). Always full width. Accepts all Stack flex params (default: direction \"column\"). Cards flex to share space in row/wrap layouts."
 	},
 	{
 		name: "CardHeader",
-		props: h_,
+		props: v_,
 		description: "Header with optional title and subtitle"
 	},
 	{
 		name: "TextContent",
-		props: p_,
+		props: g_,
 		description: "Text block. Supports markdown. Optional size: \"small\" | \"default\" | \"large\" | \"small-heavy\" | \"large-heavy\"."
 	},
 	{
 		name: "MarkDownRenderer",
-		props: m_,
+		props: __,
 		description: "Renders markdown text with optional container variant"
 	},
 	{
 		name: "Callout",
-		props: g_,
+		props: y_,
 		description: "Callout banner. Optional visible is a reactive $boolean — auto-dismisses after 3s by setting $visible to false."
 	},
 	{
 		name: "TextCallout",
-		props: __,
+		props: b_,
 		description: "Text callout with variant, title, and description"
 	},
 	{
 		name: "Image",
-		props: y_,
+		props: S_,
 		description: "Image with alt text and optional URL"
 	},
 	{
 		name: "ImageBlock",
-		props: b_,
+		props: C_,
 		description: "Image block with loading state"
 	},
 	{
 		name: "ImageGallery",
-		props: x_,
+		props: w_,
 		description: "Gallery grid of images with modal preview"
 	},
 	{
 		name: "CodeBlock",
-		props: v_,
+		props: x_,
 		description: "Syntax-highlighted code block"
 	},
 	{
 		name: "InlineHeader",
-		props: o1,
+		props: l1,
 		description: "Compact section heading with an optional one-line description, for use inside cards."
 	},
 	{
 		name: "Table",
-		props: I_,
+		props: z_,
 		description: "Data table — column-oriented. Each Col holds its own data array."
 	},
 	{
 		name: "Col",
-		props: F_,
+		props: R_,
 		description: "Column definition — holds label + data array"
 	},
 	{
 		name: "EditableTable",
-		props: c1,
+		props: d1,
 		description: "Spreadsheet-like table whose cells the user can edit inline (text, number, url, date, select columns); edits are saved back as a form field"
 	},
 	{
 		name: "BarChart",
-		props: N_,
+		props: I_,
 		description: "Vertical bars; use for comparing values across categories with one or more series"
 	},
 	{
 		name: "LineChart",
-		props: P_,
+		props: L_,
 		description: "Lines over categories; use for trends and continuous data over time"
 	},
 	{
 		name: "AreaChart",
-		props: M_,
+		props: F_,
 		description: "Filled area under lines; use for cumulative totals or volume trends over time"
 	},
 	{
 		name: "RadarChart",
-		props: T_,
+		props: O_,
 		description: "Spider/web chart; use for comparing multiple variables across one or more entities"
 	},
 	{
 		name: "HorizontalBarChart",
-		props: w_,
+		props: D_,
 		description: "Horizontal bars; prefer when category labels are long or for ranked lists"
 	},
 	{
 		name: "Series",
-		props: C_,
+		props: E_,
 		description: "One data series; use null for a missing value"
 	},
 	{
 		name: "PieChart",
-		props: E_,
+		props: k_,
 		description: "Circular slices; use plucked arrays: PieChart(data.categories, data.values)"
 	},
 	{
 		name: "RadialChart",
-		props: D_,
+		props: A_,
 		description: "Radial bars; use plucked arrays: RadialChart(data.categories, data.values)"
 	},
 	{
 		name: "SingleStackedBarChart",
-		props: O_,
+		props: j_,
 		description: "Single horizontal stacked bar; use plucked arrays: SingleStackedBarChart(data.categories, data.values)"
 	},
 	{
 		name: "Slice",
-		props: P1,
+		props: L1,
 		description: "One slice with label and numeric value"
 	},
 	{
 		name: "ScatterChart",
-		props: j_,
+		props: P_,
 		description: "X/Y scatter plot; use for correlations, distributions, and clustering"
 	},
 	{
 		name: "ScatterSeries",
-		props: A_,
+		props: N_,
 		description: "Named dataset"
 	},
 	{
 		name: "Point",
-		props: k_,
+		props: M_,
 		description: "Data point with numeric coordinates"
 	},
 	{
 		name: "Form",
-		props: n1,
+		props: a1,
 		description: "Form container with fields and explicit action buttons"
 	},
 	{
 		name: "FormControl",
-		props: t1,
+		props: i1,
 		description: "Field with label, input component, and optional hint text"
 	},
 	{
 		name: "Label",
-		props: F1,
+		props: R1,
 		description: "Text label"
 	},
 	{
 		name: "Input",
-		props: B_,
-		description: ""
-	},
-	{
-		name: "TextArea",
-		props: V_,
-		description: ""
-	},
-	{
-		name: "Select",
 		props: U_,
 		description: ""
 	},
 	{
-		name: "SelectItem",
-		props: H_,
-		description: "Option for Select"
-	},
-	{
-		name: "DatePicker",
+		name: "TextArea",
 		props: W_,
 		description: ""
 	},
 	{
-		name: "Slider",
-		props: G_,
-		description: "Numeric slider input; supports continuous and discrete (stepped) variants"
-	},
-	{
-		name: "CheckBoxGroup",
-		props: q_,
-		description: ""
-	},
-	{
-		name: "CheckBoxItem",
+		name: "Select",
 		props: K_,
 		description: ""
 	},
 	{
-		name: "RadioGroup",
+		name: "SelectItem",
+		props: G_,
+		description: "Option for Select"
+	},
+	{
+		name: "DatePicker",
+		props: q_,
+		description: ""
+	},
+	{
+		name: "Slider",
+		props: J_,
+		description: "Numeric slider input; supports continuous and discrete (stepped) variants"
+	},
+	{
+		name: "CheckBoxGroup",
+		props: X_,
+		description: ""
+	},
+	{
+		name: "CheckBoxItem",
 		props: Y_,
 		description: ""
 	},
 	{
+		name: "RadioGroup",
+		props: Q_,
+		description: ""
+	},
+	{
 		name: "RadioItem",
-		props: J_,
+		props: Z_,
 		description: ""
 	},
 	{
 		name: "SwitchGroup",
-		props: L1,
+		props: B1,
 		description: "Group of switch toggles"
 	},
 	{
 		name: "SwitchItem",
-		props: I1,
+		props: z1,
 		description: "Individual switch toggle"
 	},
 	{
 		name: "ChipItem",
-		props: Z_,
+		props: e1,
 		description: "A single selectable chip inside a Chips group, with a value, label and optional icon."
 	},
 	{
 		name: "Chips",
-		props: Q_,
+		props: t1,
 		description: "A form field of compact selectable chips for choosing one or many short options; the selection is stored under `name`."
 	},
 	{
 		name: "OptionCard",
-		props: $_,
+		props: n1,
 		description: "A single selectable card inside an OptionCards group, with a value, title, optional subtitle and an optional Icon or Image on top."
 	},
 	{
 		name: "OptionCards",
-		props: e1,
+		props: r1,
 		description: "A form field of selectable cards (title, optional subtitle, optional icon or image) laid out in a responsive grid for choosing one or many options; the selection is stored under `name`."
 	},
 	{
 		name: "Button",
-		props: R_,
+		props: V_,
 		description: "Clickable button"
 	},
 	{
 		name: "Buttons",
-		props: z_,
+		props: H_,
 		description: "Group of Button components. direction: \"row\" (default) | \"column\"."
 	},
 	{
 		name: "IconButton",
-		props: r1,
+		props: o1,
 		description: "Icon-only button. name is the accessible label and the action label; icon is an Icon; action fires on click."
 	},
 	{
 		name: "Stack",
-		props: M1,
+		props: F1,
 		description: "Flex container. direction: \"row\"|\"column\" (default \"column\"). gap: \"none\"|\"xs\"|\"s\"|\"m\"|\"l\"|\"xl\"|\"2xl\" (default \"m\"). align: \"start\"|\"center\"|\"end\"|\"stretch\"|\"baseline\". justify: \"start\"|\"center\"|\"end\"|\"between\"|\"around\"|\"evenly\"."
 	},
 	{
 		name: "Tabs",
-		props: A1,
+		props: N1,
 		description: "Tabbed container"
 	},
 	{
 		name: "TabItem",
-		props: k1,
+		props: M1,
 		description: "value is unique id, trigger is tab label, content is array of components"
 	},
 	{
 		name: "Accordion",
-		props: z1,
+		props: H1,
 		description: "Collapsible sections"
 	},
 	{
 		name: "AccordionItem",
-		props: R1,
+		props: V1,
 		description: "value is unique id, trigger is section title"
 	},
 	{
 		name: "Steps",
-		props: a1,
+		props: c1,
 		description: "Step-by-step guide"
 	},
 	{
 		name: "StepsItem",
-		props: i1,
+		props: s1,
 		description: "title and details text for one step"
 	},
 	{
 		name: "Carousel",
-		props: j1,
+		props: P1,
 		description: "Horizontal scrollable carousel"
 	},
 	{
 		name: "Separator",
-		props: S_,
+		props: T_,
 		description: "Visual divider between content sections"
 	},
 	{
 		name: "TagBlock",
-		props: L_,
+		props: B_,
 		description: "tags is an array of strings; optional size sm | md | lg"
 	},
 	{
 		name: "Tag",
-		props: v1,
+		props: x1,
 		description: "Styled tag/badge with optional Icon and variant"
 	},
 	{
 		name: "Icon",
-		props: X_,
+		props: $_,
 		description: "A lucide icon by kebab-case name (e.g. 'circle-check'). Optional category picks a topical fallback when the name doesn't resolve."
 	},
 	{
 		name: "EntityList",
-		props: s1,
+		props: u1,
 		description: "Two-column key/value rows (left label, right value). size 'default' supports optional header and footer rows; rightVariant 'number' uses tabular numbers."
 	},
 	{
 		name: "ListBlock",
-		props: C1,
+		props: E1,
 		description: "A list of items with number or image indicators. Each item can optionally have an action. size small renders a compact list."
 	},
 	{
 		name: "ListItem",
-		props: S1,
+		props: T1,
 		description: "Item in a ListBlock — displays a title with an optional subtitle and image. When action is provided, the item becomes clickable."
 	},
 	{
 		name: "Text",
-		props: d1,
+		props: m1,
 		description: "Plain text line with optional subtext. variant 'number' uses tabular number styling; subtextVariant 'metric' colors a leading +/- subtext green/red."
 	},
 	{
 		name: "BoldText",
-		props: f1,
+		props: h1,
 		description: "Emphasized (bold) text line with optional subtext. variant 'number' uses tabular number styling; subtextVariant 'metric' colors a leading +/- subtext green/red."
 	},
 	{
 		name: "IconText",
-		props: l1,
+		props: f1,
 		description: "An icon badge with a title and optional subtitle, laid out horizontally or vertically. iconVariant sets the badge color."
 	},
 	{
 		name: "ImageText",
-		props: u1,
+		props: p1,
 		description: "A small square image (thumbnail/avatar) with a title and optional subtitle. src must be a real image URL."
 	},
 	{
 		name: "ImageTextLarge",
-		props: x1,
+		props: w1,
 		description: "A full-width banner image above a bold title and optional subtitle. src must be a real image URL."
 	},
 	{
 		name: "MetricIndicatorInline",
-		props: h1,
+		props: v1,
 		description: "Headline metric value with an optional +/- percentage trend and subtext, all on one line."
 	},
 	{
 		name: "MetricIndicatorWithStrikethrough",
-		props: w1,
+		props: D1,
 		description: "Headline metric value with an optional struck-through previousValue, a +/- percentage trend, and subtext below."
 	},
 	{
 		name: "SnippetCardItem",
-		props: p1,
+		props: g1,
 		description: "One row-style snippet card: a label on the left (IconText or ImageText) and an optional value on the right (Text or BoldText)."
 	},
 	{
 		name: "SnippetCardBlock",
-		props: m1,
+		props: _1,
 		description: "A responsive grid of compact label/value cards (2 per row) for showing several short facts side by side; optionally clickable with a shared action."
 	},
 	{
 		name: "OverviewCardItem",
-		props: g1,
+		props: y1,
 		description: "One overview card: a heading slot at the top (IconText, ImageText or Text) and an optional MetricIndicatorInline at the bottom."
 	},
 	{
 		name: "OverviewCardBlock",
-		props: _1,
+		props: b1,
 		description: "A grid or horizontal carousel of compact overview cards, each with a heading (icon/image/text) on top and an inline metric below; optionally clickable with a shared action."
 	},
 	{
 		name: "ContextCardItem",
-		props: y1,
+		props: S1,
 		description: "A single card inside a ContextCardBlock: a title (plain string or Tag), an optional markdown body, and an optional gray tint or background image."
 	},
 	{
 		name: "ContextCardBlock",
-		props: b1,
+		props: C1,
 		description: "A grid or carousel of compact tinted context cards (title or tag plus a short bold body); an optional action makes every card clickable."
 	},
 	{
 		name: "CompositeCardItem",
-		props: T1,
+		props: O1,
 		description: "A single card inside a CompositeCardBlock: an optional header (icon/image/text), a stack of body elements (text, metrics, charts, lists, tags), and an optional price/button footer."
 	},
 	{
 		name: "CompositeCardBlock",
-		props: E1,
+		props: k1,
 		description: "A two-per-row grid or carousel of rich cards, each with an optional header, stacked body content (text, metrics, charts, lists, tags) and a price/button footer; an optional action makes every card clickable."
 	},
 	{
 		name: "VisualCardItem",
-		props: D1,
+		props: A1,
 		description: "A single photo-first card inside a VisualCardBlock: a BoldText body panel, an optional Tag, and a background image (bgImageSrc must be a real URL; bgImageAlt is its alt text)."
 	},
 	{
 		name: "VisualCardBlock",
-		props: O1,
+		props: j1,
 		description: "A grid or carousel of photo-first cards: a full-bleed background image with a tag on top and a bold text panel at the bottom; an optional action makes every card clickable."
 	},
 	{
 		name: "Modal",
-		props: B1,
+		props: U1,
 		description: "Modal dialog. open is a reactive $boolean binding — set to true to open, X/Escape/backdrop auto-closes. Put Form with buttons inside children."
 	}
-], H1 = [
+], G1 = [
 	{
 		name: "Layout",
 		components: [
@@ -13736,7 +13779,7 @@ var o_ = (e) => {
 			"- Text / BoldText / IconText / ImageText / ImageTextLarge / MetricIndicator* are the inline building blocks used INSIDE card items; do not place them directly in the root Card."
 		]
 	}
-], U1 = j().describe("Entity id, e.g. light.kitchen_lights"), W1 = F(Bs()), G1 = [
+], K1 = j().describe("Entity id, e.g. light.kitchen_lights"), q1 = F(Bs()), J1 = [
 	"light-brightness",
 	"light-color-temp",
 	"light-color-favorites",
@@ -13766,19 +13809,19 @@ var o_ = (e) => {
 	name: e,
 	props: t,
 	description: n
-}), K1 = [
+}), Y1 = [
 	$("Panel", I({
 		title: j(),
-		children: W1,
+		children: q1,
 		subtitle: j().optional()
 	}), "The root of every answer: a titled dashboard panel. Children flow in a responsive grid."),
 	$("Section", I({
 		title: j(),
-		children: W1,
+		children: q1,
 		icon: j().optional()
 	}), "A titled group (native HA heading) with its children in a grid. icon is an mdi: name."),
 	$("Grid", I({
-		children: W1,
+		children: q1,
 		columns: N().optional()
 	}), "Children side by side in equal columns (1-4); wraps on narrow screens."),
 	$("Heading", I({
@@ -13803,53 +13846,53 @@ var o_ = (e) => {
 		value: Dc(P().optional())
 	}), "An on/off switch. Bind value to a $variable to use it in expressions or mutations."),
 	$("Tile", I({
-		entity: U1,
+		entity: K1,
 		name: j().optional(),
-		features: F(R(G1)).optional(),
+		features: F(R(J1)).optional(),
 		icon: j().optional()
 	}), "Native HA tile for one entity: live state, tap to toggle, and controls. features picks the controls under it; leave it out for a good default per domain (brightness for lights, target temperature for climate, volume for media players, open/close for covers), or [] for none."),
 	$("Entities", I({
-		entities: F(U1),
+		entities: F(K1),
 		title: j().optional()
 	}), "Native entities card: one row per entity with its toggle, slider or state."),
 	$("Glance", I({
-		entities: F(U1),
+		entities: F(K1),
 		title: j().optional()
 	}), "Native glance card: a compact row of entity icons and states."),
-	$("Badges", I({ entities: F(U1) }), "Native entity badges in a row: tiny state pills for a quick summary."),
+	$("Badges", I({ entities: F(K1) }), "Native entity badges in a row: tiny state pills for a quick summary."),
 	$("Gauge", I({
-		entity: U1,
+		entity: K1,
 		name: j().optional(),
 		min: N().optional(),
 		max: N().optional()
 	}), "Native gauge for one numeric sensor."),
 	$("Thermostat", I({
-		entity: U1,
+		entity: K1,
 		name: j().optional()
 	}), "Native thermostat dial for a climate or water_heater entity."),
-	$("MediaPlayer", I({ entity: U1 }), "Native media control card: artwork, title, play/pause, next, volume."),
+	$("MediaPlayer", I({ entity: K1 }), "Native media control card: artwork, title, play/pause, next, volume."),
 	$("LightControl", I({
-		entity: U1,
+		entity: K1,
 		name: j().optional()
 	}), "Native light card with a large brightness dial."),
 	$("History", I({
-		entities: F(U1),
+		entities: F(K1),
 		hours: N().optional(),
 		title: j().optional()
 	}), "Native history graph of entity states over the last hours (default 24)."),
 	$("SensorGraph", I({
-		entity: U1,
+		entity: K1,
 		hours: N().optional(),
 		name: j().optional()
 	}), "Native sensor card: current value with a line graph."),
 	$("EntityButton", I({
-		entity: U1,
+		entity: K1,
 		name: j().optional(),
 		icon: j().optional()
 	}), "Native big button for one entity: tap toggles it, runs a scene or script."),
-	$("Weather", I({ entity: U1 }), "Native weather forecast card."),
+	$("Weather", I({ entity: K1 }), "Native weather forecast card."),
 	$("Area", I({ area: j().describe("Area id, e.g. living_room") }), "Native area card: a room summary with its sensors and quick toggles.")
-], q1 = "Panel", J1 = [{
+], X1 = "Panel", Z1 = [{
 	name: "Home Assistant layout",
 	components: [
 		"Panel",
@@ -13878,7 +13921,7 @@ var o_ = (e) => {
 		"Area"
 	],
 	notes: ["These are Home Assistant's own cards: they show live state and control the device themselves.", "Prefer Tile for most devices. Use only entity ids from the home list."]
-}], Y1 = [
+}], Q1 = [
 	z({
 		name: "Percent",
 		description: "part / total as a percentage, rounded to decimals (default 0). 0 when total is 0.",
@@ -13911,7 +13954,7 @@ var o_ = (e) => {
 			return t && t[0].toUpperCase() + t.slice(1);
 		}
 	})
-], X1 = [
+], $1 = [
 	Zc({
 		name: "MoreInfo",
 		description: "Open Home Assistant's own detail dialog for an entity.",
@@ -13927,50 +13970,50 @@ var o_ = (e) => {
 		description: "Show a short toast message at the bottom of the screen.",
 		params: I({ message: j() })
 	})
-], Z1 = "home-assistant", Q1 = [...K1, ...V1];
-function $1(e) {
+], e0 = "home-assistant", t0 = [...Y1, ...W1];
+function n0(e) {
 	return Df({
-		id: Z1,
-		root: q1,
-		components: Q1.map((t) => Sf({
+		id: e0,
+		root: X1,
+		components: t0.map((t) => Sf({
 			name: t.name,
 			props: t.props,
 			description: t.description,
 			component: e(t.name)
 		})),
-		componentGroups: [...J1, ...H1],
-		functions: Y1,
-		actions: X1
+		componentGroups: [...Z1, ...G1],
+		functions: Q1,
+		actions: $1
 	});
 }
 // src/library/index.ts
-var e0 = $1((e) => {
-	let t = f_[e];
+var r0 = n0((e) => {
+	let t = h_[e];
 	if (!t) throw Error(`No renderer for ${e}`);
 	return t;
-}), t0 = (e) => e.split(".", 1)[0], n0 = (e) => e == null ? "" : String(e);
-function r0(e, t) {
+}), i0 = (e) => e.split(".", 1)[0], a0 = (e) => e == null ? "" : String(e);
+function o0(e, t) {
 	let n = e.entities?.[t];
 	return n ? n.area_id ? n.area_id : n.device_id ? e.devices?.[n.device_id]?.area_id ?? null : null : null;
 }
-function i0(e, t) {
+function s0(e, t) {
 	return t ? e.areas?.[t]?.name ?? t : "";
 }
-function a0(e, t) {
-	let n = r0(e, t.entity_id), r = Number.parseFloat(t.state);
+function c0(e, t) {
+	let n = o0(e, t.entity_id), r = Number.parseFloat(t.state);
 	return {
 		entity_id: t.entity_id,
-		name: n0(t.attributes.friendly_name) || t.entity_id,
+		name: a0(t.attributes.friendly_name) || t.entity_id,
 		state: t.state,
-		domain: t0(t.entity_id),
-		area: i0(e, n),
+		domain: i0(t.entity_id),
+		area: s0(e, n),
 		area_id: n ?? "",
-		unit: n0(t.attributes.unit_of_measurement),
+		unit: a0(t.attributes.unit_of_measurement),
 		value: Number.isFinite(r) ? r : 0
 	};
 }
-var o0 = (e) => n0(e).toLowerCase().replace(/[\s-]+/g, "_");
-function s0(e, t, n, r) {
+var l0 = (e) => a0(e).toLowerCase().replace(/[\s-]+/g, "_");
+function u0(e, t, n, r) {
 	let i = [...e].sort((e, t) => e.t - t.t), a = [], o = [], s = 0, c = null;
 	for (let e = 1; e <= r; e++) {
 		let l = t + (n - t) * e / r;
@@ -13982,7 +14025,7 @@ function s0(e, t, n, r) {
 		values: o
 	};
 }
-function c0(e) {
+function d0(e) {
 	let t = () => {
 		let t = e();
 		if (!t) throw Error("Home Assistant is not connected yet");
@@ -13990,20 +14033,20 @@ function c0(e) {
 	};
 	return {
 		async ha_states(e) {
-			let n = t(), r = o0(e.domain), i = o0(e.area), a = n0(e.search).toLowerCase(), o = n0(e.state);
-			return { rows: Object.values(n.states).filter((e) => !r || t0(e.entity_id) === r).filter((e) => !o || e.state === o).map((e) => a0(n, e)).filter((e) => !i || o0(e.area_id) === i || o0(e.area) === i).filter((e) => !a || e.entity_id.includes(a) || e.name.toLowerCase().includes(a)).sort((e, t) => e.name.localeCompare(t.name)) };
+			let n = t(), r = l0(e.domain), i = l0(e.area), a = a0(e.search).toLowerCase(), o = a0(e.state);
+			return { rows: Object.values(n.states).filter((e) => !r || i0(e.entity_id) === r).filter((e) => !o || e.state === o).map((e) => c0(n, e)).filter((e) => !i || l0(e.area_id) === i || l0(e.area) === i).filter((e) => !a || e.entity_id.includes(a) || e.name.toLowerCase().includes(a)).sort((e, t) => e.name.localeCompare(t.name)) };
 		},
 		async ha_state(e) {
-			let n = t(), r = n0(e.entity_id), i = n.states[r];
+			let n = t(), r = a0(e.entity_id), i = n.states[r];
 			if (!i) throw Error(`Unknown entity ${r}`);
 			return {
-				...a0(n, i),
+				...c0(n, i),
 				attributes: i.attributes,
 				last_changed: i.last_changed
 			};
 		},
 		async ha_history(e) {
-			let n = t(), r = n0(e.entity_id), i = Math.min(Math.max(Number(e.hours) || 24, 1), 168), a = Math.min(Math.max(Math.round(Number(e.points) || 12), 2), 96), o = Date.now(), s = o - i * 36e5, c = ((await n.callWS({
+			let n = t(), r = a0(e.entity_id), i = Math.min(Math.max(Number(e.hours) || 24, 1), 168), a = Math.min(Math.max(Math.round(Number(e.points) || 12), 2), 96), o = Date.now(), s = o - i * 36e5, c = ((await n.callWS({
 				type: "history/history_during_period",
 				start_time: new Date(s).toISOString(),
 				end_time: new Date(o).toISOString(),
@@ -14019,7 +14062,7 @@ function c0(e) {
 				t: s,
 				v: l
 			});
-			let { times: u, values: d } = s0(c, s, o, a), f = (e) => new Date(e).toLocaleTimeString(n.language || void 0, {
+			let { times: u, values: d } = u0(c, s, o, a), f = (e) => new Date(e).toLocaleTimeString(n.language || void 0, {
 				hour: "2-digit",
 				minute: "2-digit"
 			}), p = d.reduce((e, t) => e + t, 0);
@@ -14032,7 +14075,7 @@ function c0(e) {
 			};
 		},
 		async ha_call_service(e) {
-			let n = t(), r = n0(e.domain), i = n0(e.service);
+			let n = t(), r = a0(e.domain), i = a0(e.service);
 			if (!r || !i) throw Error("ha_call_service needs domain and service");
 			let a = e.data && typeof e.data == "object" ? e.data : {}, o = e.entity_id == null ? void 0 : { entity_id: e.entity_id };
 			return await n.callService(r, i, a, o), { ok: !0 };
@@ -14040,15 +14083,15 @@ function c0(e) {
 	};
 }
 // src/card/native-card.ts
-var l0 = null;
-function u0() {
-	if (!l0) {
+var f0 = null;
+function p0() {
+	if (!f0) {
 		if (!window.loadCardHelpers) return Promise.reject(/* @__PURE__ */ Error("Home Assistant card helpers are not available"));
-		l0 = window.loadCardHelpers();
+		f0 = window.loadCardHelpers();
 	}
-	return l0;
+	return f0;
 }
-var d0 = class extends Hp {
+var m0 = class extends Hp {
 	constructor(...e) {
 		super(...e), this.config = null, this.kind = "card", this.pending = !1, this.element = null, this.type = null, this.key = "", this.error = "", this.generation = 0;
 	}
@@ -14112,7 +14155,7 @@ var d0 = class extends Hp {
 	async create(e, t) {
 		let n = ++this.generation;
 		try {
-			let r = await u0();
+			let r = await p0();
 			if (n !== this.generation || e !== this.key) return;
 			let i = this.kind === "badge" && r.createBadgeElement ? r.createBadgeElement(t) : r.createCardElement(t);
 			this.hass && (i.hass = this.hass), this.element = i, this.type = t.type;
@@ -14129,9 +14172,9 @@ var d0 = class extends Hp {
 		return this.error ? G`<div class="error">${this.error}</div>` : this.element ? this.element : this.kind === "badge" ? q : G`<div class="skeleton"></div>`;
 	}
 };
-customElements.get("openui-ha-card") || customElements.define("openui-ha-card", d0);
+customElements.get("openui-ha-card") || customElements.define("openui-ha-card", m0);
 // src/card/transport.ts
-function f0(e, t, n) {
+function h0(e, t, n) {
 	let r = null, i = !1, a = () => {
 		i = !0, r?.().catch(() => {}), r = null;
 	}, o = {
@@ -14150,43 +14193,43 @@ function f0(e, t, n) {
 		i || a();
 	};
 }
-function p0(e, t = 18) {
+function g0(e, t = 18) {
 	let n = [];
 	for (let r = 0; r < e.length; r += t) n.push(e.slice(r, r + t));
 	return n;
 }
-function m0(e, t, n = 1, r = 18) {
-	let i = p0(e, r), a = 0, o = null, s = 35 / Math.max(n, .05), c = () => {
+function _0(e, t, n = 1, r = 18) {
+	let i = g0(e, r), a = 0, o = null, s = 35 / Math.max(n, .05), c = () => {
 		a >= i.length ? (o = null, t.onDone()) : (t.onDelta(i[a++]), o = setTimeout(c, s));
 	};
 	return o = setTimeout(c, 0), () => {
 		o && clearTimeout(o), o = null;
 	};
 }
-function h0(e) {
+function v0(e) {
 	let t = e.lastIndexOf("\n");
 	return t < 0 ? "" : e.slice(0, t + 1);
 }
 // src/card/openui-card.ts
-var g0 = /* @__PURE__ */ new Set(["ha_states", "ha_state"]);
-function _0(e) {
+var y0 = /* @__PURE__ */ new Set(["ha_states", "ha_state"]);
+function b0(e) {
 	let t = NaN;
 	try {
 		t = Number(new URLSearchParams(location.search).get("openui_speed") ?? NaN);
 	} catch {}
 	return Math.min(Math.max(Number.isFinite(t) && t > 0 ? t : e ?? 1, .05), 50);
 }
-var v0 = (e) => !!(e.suggestions?.length || Object.keys(e.followups ?? {}).length);
-function y0(e, t, n) {
+var x0 = (e) => !!(e.suggestions?.length || Object.keys(e.followups ?? {}).length);
+function S0(e, t, n) {
 	e.dispatchEvent(new CustomEvent(t, {
 		detail: n,
 		bubbles: !0,
 		composed: !0
 	}));
 }
-var b0 = class extends Hp {
+var C0 = class extends Hp {
 	constructor(...e) {
-		super(...e), this._response = "", this._streaming = !1, this._error = "", this._errors = [], this._showCode = !1, this._info = null, this._edit = !0, this._asked = "", this._note = "", this.cancel = null, this.tools = c0(() => this._hass), this.message = 0, this.refreshTimer = null, this.started = !1, this.onAction = (e) => {
+		super(...e), this._response = "", this._streaming = !1, this._error = "", this._errors = [], this._showCode = !1, this._info = null, this._edit = !0, this._asked = "", this._note = "", this.cancel = null, this.tools = d0(() => this._hass), this.message = 0, this.refreshTimer = null, this.started = !1, this.onAction = (e) => {
 			let t = e.params ?? {};
 			switch (e.type) {
 				case "continue_conversation": {
@@ -14198,13 +14241,13 @@ var b0 = class extends Hp {
 					t.url && window.open(String(t.url), "_blank", "noopener");
 					return;
 				case "MoreInfo":
-					y0(this, "hass-more-info", { entityId: t.entity });
+					S0(this, "hass-more-info", { entityId: t.entity });
 					return;
 				case "Navigate":
-					history.pushState(null, "", String(t.path)), y0(window, "location-changed", { replace: !1 });
+					history.pushState(null, "", String(t.path)), S0(window, "location-changed", { replace: !1 });
 					return;
 				case "Notify":
-					y0(this, "hass-notification", { message: String(t.message ?? "") });
+					S0(this, "hass-notification", { message: String(t.message ?? "") });
 					return;
 			}
 		}, this.onErrors = (e) => {
@@ -14329,7 +14372,7 @@ var b0 = class extends Hp {
 		let t = e.base ?? "", n = "";
 		this._error = "", this._note = "", this._asked = e.prompt, this._streaming = !0, t || (this.state = void 0, this.restored = void 0, this._response = "", this.message++);
 		let r = (e) => {
-			this._response = t ? jf(t, e ? n : h0(n)) : n;
+			this._response = t ? jf(t, e ? n : v0(n)) : n;
 		}, i = {
 			onDelta: (e) => {
 				n += e, r(!1);
@@ -14340,13 +14383,13 @@ var b0 = class extends Hp {
 			onError: (e) => {
 				this._error = e, n ? r(!0) : t && (this._response = t), this._streaming = !1, this.cancel = null;
 			}
-		}, a = _0(this._config.speed);
-		e.local == null ? this._hass ? this.cancel = f0(this._hass, {
+		}, a = b0(this._config.speed);
+		e.local == null ? this._hass ? this.cancel = h0(this._hass, {
 			prompt: e.prompt,
 			replay: e.replay,
 			program: t || void 0,
 			speed: a
-		}, i) : i.onError("Home Assistant is not connected yet") : this.cancel = m0(e.local, i, a);
+		}, i) : i.onError("Home Assistant is not connected yet") : this.cancel = _0(e.local, i, a);
 	}
 	ask(e, t) {
 		let n = e.trim();
@@ -14399,7 +14442,7 @@ var b0 = class extends Hp {
 			this.refreshTimer = null;
 			let e = this.surface?.runtime, t = this.surface?.view;
 			if (!e || !t || this._streaming) return;
-			let n = (e.getParseResult()?.queryStatements ?? []).filter((e) => e.toolAST?.k === "Str" && g0.has(e.toolAST.v)).map((e) => e.statementId);
+			let n = (e.getParseResult()?.queryStatements ?? []).filter((e) => e.toolAST?.k === "Str" && y0.has(e.toolAST.v)).map((e) => e.statementId);
 			n.length && t.queryManager.invalidate(n);
 		}, 400));
 	}
@@ -14452,7 +14495,7 @@ var b0 = class extends Hp {
         />
         ${this._streaming ? G`<button type="button" class="send" aria-label="Stop" @click=${this.stop}>${this.icon(im)}</button>` : G`<button type="submit" class="send" aria-label="Send">${this.icon(nm)}</button>`}
       </form>
-      <div class="below-ask ${v0(e) ? "reserved" : ""}">
+      <div class="below-ask ${x0(e) ? "reserved" : ""}">
         ${t ? G`<label class="edit-toggle">
               <input type="checkbox" .checked=${this._edit} @change=${(e) => this._edit = e.target.checked} />
               Change this panel
@@ -14465,7 +14508,7 @@ var b0 = class extends Hp {
       ${this._note ? G`<div class="note" role="status">${this._note}</div>` : q}
       <div class="body ${this._showCode ? "with-code" : ""}">
         ${Xp(this.message, G`<openui-surface
-            .library=${e0}
+            .library=${r0}
             .response=${this._response || null}
             .streaming=${this._streaming}
             .hass=${this._hass}
@@ -14710,11 +14753,11 @@ var b0 = class extends Hp {
   `;
 	}
 };
-customElements.get("openui-card") || customElements.define("openui-card", b0), window.customCards = window.customCards || [], window.customCards.some((e) => e.type === "openui-card") || window.customCards.push({
+customElements.get("openui-card") || customElements.define("openui-card", C0), window.customCards = window.customCards || [], window.customCards.some((e) => e.type === "openui-card") || window.customCards.push({
 	type: "openui-card",
 	name: "OpenUI",
 	description: "Ask your home in plain words; a live panel of native cards and controls builds up as the answer streams.",
 	preview: !1,
 	documentationURL: "https://github.com/Sarcastic-Soul/openui-home-assistant"
 });
-export { b0 as OpenUICard, Wm as OpenUISurface, e0 as haLibrary };
+export { C0 as OpenUICard, Wm as OpenUISurface, r0 as haLibrary };

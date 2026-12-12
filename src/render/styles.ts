@@ -462,12 +462,12 @@ export const surfaceStyles = css`
   .chart {
     margin: 0;
   }
-  /* Full width, but never so tall that the labels grow huge on a wide panel */
+  /* Drawn at the measured width of its box (viewBox 1:1), so text keeps its pixel size */
   .chart svg {
     width: 100%;
     height: auto;
-    max-height: 300px;
     display: block;
+    overflow: visible;
   }
   .chart .axis {
     stroke: var(--muted);
@@ -588,19 +588,37 @@ export const surfaceStyles = css`
     background: var(--sunk);
     animation: oui-pulse 1.2s ease-in-out infinite;
   }
+  /* Skeletons take the height the real thing will have (measured with the default theme), so
+     nothing below moves when a Query resolves */
   .data-pending[data-type="Stat"] span,
   .data-pending[data-type="OverviewCardBlock"] span {
     width: 100%;
-    height: 64px;
+    height: 78px;
     border-radius: var(--radius);
   }
   .data-pending[data-type$="Chart"] span,
-  .data-pending[data-type="Table"] span,
   .data-pending[data-type="Grid"] span,
   .data-pending[data-type="EntityList"] span,
   .data-pending[data-type="ListBlock"] span {
     width: 100%;
-    height: 140px;
+    height: 244px;
+    border-radius: var(--radius);
+  }
+  .data-pending[data-type="PieChart"] span,
+  .data-pending[data-type="RadialChart"] span,
+  .data-pending[data-type="ScatterChart"] span {
+    height: 264px;
+  }
+  .data-pending[data-type="RadarChart"] span {
+    height: 304px;
+  }
+  .data-pending[data-type="SingleStackedBarChart"] span {
+    height: 72px;
+  }
+  /* A table of three rows, the most common size */
+  .data-pending[data-type="Table"] span {
+    width: 100%;
+    height: 154px;
     border-radius: var(--radius);
   }
   .data-pending[data-type="Callout"] span,

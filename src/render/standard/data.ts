@@ -1,4 +1,5 @@
 /** Standard tables and charts. */
+import { ref } from "lit/directives/ref.js";
 import { html, nothing } from "lit";
 import { classMap } from "lit/directives/class-map.js";
 import type { ComponentRenderer } from "../../card/surface";
@@ -12,6 +13,7 @@ import {
   singleStackedBar,
   type ChartSeries,
   type ScatterSet,
+  setChartWidth,
 } from "../charts";
 import { cls, elements, list, text, type R } from "../util";
 
@@ -133,15 +135,50 @@ const labelsOf = (v: unknown) => list(v).map((l) => text(l));
 const valuesOf = (v: unknown) =>
   list(v).map((x) => (x && typeof x === "object" && "props" in (x as R) ? Number((x as R).props.value) : Number(x)));
 
-const wrap = (ctx: Parameters<ComponentRenderer>[0], chart: unknown) =>
-  html`<div class=${cls(ctx, "chart-wrap")} data-type=${ctx.node.typeName}>${chart}</div>`;
+/** Live chart boxes: the observer of each, and the latest width setter for it. */
+const watched = new WeakMap<Element, { width: number; set: (w: number) => void }>();
+const observer =
+  typeof ResizeObserver === "undefined"
+    ? null
+    : new ResizeObserver((entries) => {
+        for (const e of entries) {
+          const rec = watched.get(e.target);
+          const w = Math.round(e.contentRect.width);
+          if (rec && w > 0 && Math.abs(w - rec.width) >= 2) {
+            rec.width = w;
+            rec.set(w);
+          }
+        }
+      });
+
+/**
+ * Draw a chart at the width of its box (measured, then redrawn when it changes), so the SVG is
+ * drawn 1:1 and its labels keep a fixed pixel size instead of growing with the panel.
+ */
+const wrap = (ctx: Parameters<ComponentRenderer>[0], draw: () => unknown) => {
+  const [width, setWidth] = ctx.local("chart-width", 0);
+  setChartWidth(width);
+  const chart = draw();
+  const track = (el: Element | undefined) => {
+    if (!el || !observer) return;
+    const rec = watched.get(el);
+    if (!rec) {
+      watched.set(el, { width: 0, set: setWidth });
+      observer.observe(el);
+      return;
+    }
+    // Lit may reuse this box for another chart (a tab switch): give that chart the known width
+    rec.set = setWidth;
+    if (rec.width && Math.abs(rec.width - width) >= 2) queueMicrotask(() => setWidth(rec.width));
+  };
+  return html`<div class=${cls(ctx, "chart-wrap")} data-type=${ctx.node.typeName} ${ref(track)}>${chart}</div>`;
+};
 
 const cartesian =
   (kind: "bar" | "line" | "area"): ComponentRenderer =>
   (ctx) => {
     const p = ctx.props as R;
-    return wrap(
-      ctx,
+    return wrap(ctx, () =>
       cartesianChart(labelsOf(p.labels), seriesOf(p.series), {
         kind,
         variant: p.variant,
@@ -154,8 +191,7 @@ const cartesian =
 
 const HorizontalBarChart: ComponentRenderer = (ctx) => {
   const p = ctx.props as R;
-  return wrap(
-    ctx,
+  return wrap(ctx, () =>
     horizontalBarChart(labelsOf(p.labels), seriesOf(p.series), {
       variant: p.variant,
       xLabel: text(p.xLabel) || undefined,
@@ -166,22 +202,22 @@ const HorizontalBarChart: ComponentRenderer = (ctx) => {
 
 const RadarChart: ComponentRenderer = (ctx) => {
   const p = ctx.props as R;
-  return wrap(ctx, radarChart(labelsOf(p.labels), seriesOf(p.series)));
+  return wrap(ctx, () => radarChart(labelsOf(p.labels), seriesOf(p.series)));
 };
 
 const PieChart: ComponentRenderer = (ctx) => {
   const p = ctx.props as R;
-  return wrap(ctx, pieChart(labelsOf(p.labels), valuesOf(p.values), { variant: p.variant, appearance: p.appearance }));
+  return wrap(ctx, () => pieChart(labelsOf(p.labels), valuesOf(p.values), { variant: p.variant, appearance: p.appearance }));
 };
 
 const RadialChart: ComponentRenderer = (ctx) => {
   const p = ctx.props as R;
-  return wrap(ctx, radialChart(labelsOf(p.labels), valuesOf(p.values)));
+  return wrap(ctx, () => radialChart(labelsOf(p.labels), valuesOf(p.values)));
 };
 
 const SingleStackedBarChart: ComponentRenderer = (ctx) => {
   const p = ctx.props as R;
-  return wrap(ctx, singleStackedBar(labelsOf(p.labels), valuesOf(p.values)));
+  return wrap(ctx, () => singleStackedBar(labelsOf(p.labels), valuesOf(p.values)));
 };
 
 const ScatterChart: ComponentRenderer = (ctx) => {
@@ -196,7 +232,7 @@ const ScatterChart: ComponentRenderer = (ctx) => {
       }))
       .filter((pt) => Number.isFinite(pt.x) && Number.isFinite(pt.y)),
   }));
-  return wrap(ctx, scatterChart(sets, { xLabel: text(p.xLabel) || undefined, yLabel: text(p.yLabel) || undefined }));
+  return wrap(ctx, () => scatterChart(sets, { xLabel: text(p.xLabel) || undefined, yLabel: text(p.yLabel) || undefined }));
 };
 
 /** Parts of charts: drawn by their chart. */

@@ -176,6 +176,9 @@ test("without a Gateway key, the Ask chips play saved answers and free text gets
 
 test("the standard library view: a standard-prompt program (root Stack) renders fully", async ({ page }) => {
   const errors = watchErrors(page);
+  // A half-written image src ("/stati") must never be fetched while the program streams
+  const missing: string[] = [];
+  page.on("response", (r) => r.status() === 404 && missing.push(r.url()));
   await open(page, "/openui-demo/standard");
   await done(page);
   await expect(card(page).locator(".issues")).toHaveCount(0);
@@ -189,27 +192,48 @@ test("the standard library view: a standard-prompt program (root Stack) renders 
   await card(page).locator("dialog.modal button.btn", { hasText: "Close" }).click();
   await expect(card(page).locator("dialog.modal")).toHaveJSProperty("open", false);
   expect(errors).toEqual([]);
+  expect(missing).toEqual([]);
 });
 
-test("the layout holds still: no default data while queries load, no jumps at stream end", async ({ page }) => {
-  await open(page, "/openui-demo/replay");
-  await expect(pill(page)).toHaveText("Streaming");
-  const seen = new Set<string>();
-  const tops: number[] = [];
-  const headings = card(page).locator("hui-heading-card");
+/** Section headings' y positions while a replay streams: each must stay where it first appeared. */
+async function headingMoves(page: Page) {
+  const first = new Map<number, number>();
+  let moved = 0;
+  const texts = new Set<string>();
+  const sample = async () => {
+    for (const t of await card(page).locator("p.text-content").allTextContents()) texts.add(t);
+    const ys = await card(page).locator("hui-heading-card").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().y));
+    ys.forEach((y, i) => {
+      if (!first.has(i)) first.set(i, y);
+      moved = Math.max(moved, Math.abs(y - first.get(i)!));
+    });
+  };
   while ((await pill(page).textContent()) === "Streaming") {
-    for (const t of await card(page).locator("p.text-content").allTextContents()) seen.add(t);
-    const body = await card(page).locator("ha-card > div.body").boundingBox();
-    if (body) tops.push(body.y);
-    await page.waitForTimeout(100);
+    await sample();
+    await page.waitForTimeout(60);
   }
-  for (const t of await card(page).locator("p.text-content").allTextContents()) seen.add(t);
-  expect([...seen].filter((t) => t.includes("0 of 0"))).toEqual([]);
-  // The chips row under the input keeps its height: the panel never moves down at the end
-  const after = await card(page).locator("ha-card > div.body").boundingBox();
-  expect(Math.max(...tops, after!.y) - Math.min(...tops, after!.y)).toBeLessThanOrEqual(1);
-  expect(await headings.count()).toBe(4);
-});
+  await page.waitForTimeout(1500); // queries resolve, native cards settle
+  await sample();
+  return { moved, headings: first.size, texts: [...texts] };
+}
+
+for (const [view, headings] of [
+  ["replay", 4],
+  ["climate", 2],
+] as const) {
+  test(`the layout holds still while ${view} streams: no default data, no jumps`, async ({ page }) => {
+    await open(page, `/openui-demo/${view}`);
+    await expect(pill(page)).toHaveText("Streaming");
+    const top = await card(page).locator("ha-card > div.body").boundingBox();
+    const { moved, headings: seen, texts } = await headingMoves(page);
+    expect(texts.filter((t) => t.includes("0 of 0"))).toEqual([]);
+    expect(seen).toBe(headings);
+    expect(moved).toBeLessThanOrEqual(1);
+    // The chips row under the input keeps its height: the panel never moves down at the end
+    const after = await card(page).locator("ha-card > div.body").boundingBox();
+    expect(Math.abs(after!.y - top!.y)).toBeLessThanOrEqual(1);
+  });
+}
 
 test.afterAll(async () => {
   await call("light", "turn_on", { entity_id: ["light.living_room_rgbww_lights", "light.ceiling_lights"] });

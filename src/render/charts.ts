@@ -16,8 +16,14 @@ export interface ChartSeries {
 export const SERIES_COUNT = 8;
 export const seriesColor = (i: number) => `var(--oui-series-${(i % SERIES_COUNT) + 1})`;
 
-// Narrow enough that a chart in one dashboard column draws its labels at about their CSS size
-const W = 360;
+/**
+ * Width of the chart being drawn, in CSS pixels. The SVG viewBox uses it 1:1, so text and lines
+ * keep their CSS size at any width. The renderer measures its box and sets it before drawing.
+ */
+let W = 360;
+export function setChartWidth(px: number): void {
+  W = Math.round(Math.min(Math.max(px || 360, 200), 1600));
+}
 
 /** Round axis bounds and 3-6 tick values that read well. */
 export function niceTicks(values: number[], opts: { zero?: boolean } = {}): { min: number; max: number; ticks: number[] } {
@@ -228,7 +234,8 @@ export function radarChart(labels: string[], series: ChartSeries[]): TemplateRes
   const H = 280;
   const cx = W / 2;
   const cy = H / 2;
-  const r = 100;
+  // Room for the spoke labels on the sides; 116% of r is where they sit
+  const r = Math.max(40, Math.min(100, (W / 2 - 80) / 1.16));
   const n = Math.max(labels.length, 3);
   const { max, ticks } = niceTicks(series.flatMap((s) => s.values), { zero: true });
   const at = (i: number, v: number) => {

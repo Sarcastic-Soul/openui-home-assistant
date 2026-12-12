@@ -26,6 +26,7 @@ export function systemPrompts(): { base: string; edit: string; standard: string 
   return {
     base: generateSystemPrompt({ library: spec, promptOptions: promptOptions(false) }) + "\n",
     edit: generateSystemPrompt({ library: spec, promptOptions: promptOptions(true) }) + "\n",
-    standard: buildStandardLibrary(() => null).prompt(STANDARD_PROMPT_OPTIONS) + "\n",
+    // Exactly what openuiLibrary.prompt(openuiPromptOptions) returns, not one byte more
+    standard: buildStandardLibrary(() => null).prompt(STANDARD_PROMPT_OPTIONS),
   };
 }

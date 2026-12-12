@@ -3,6 +3,9 @@
  * Runs only with DEMO=1 and records demo-video/*.webm (1280x800):
  *   DEMO=1 npx playwright test e2e/demo.spec.ts
  * Uses replays only (no model call). Needs the local Home Assistant (README, "Run it locally").
+ * Movie night streams in about 4 s at normal speed. For a calmer recording play it slower:
+ *   DEMO=1 DEMO_SPEED=0.5 npx playwright test e2e/demo.spec.ts
+ * which opens every view with ?openui_speed=0.5 (the same URL works when recording by hand).
  */
 import { expect, test, type Page } from "@playwright/test";
 import { card, HA_URL, signIn } from "./ha-page";

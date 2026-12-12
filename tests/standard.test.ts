@@ -2,6 +2,8 @@
  * The vendored standard library (src/standard/schemas.generated.ts) must match
  * @openuidev/react-ui's openuiLibrary exactly: same prompt, same JSON schema, same signatures.
  */
+import fs from "node:fs";
+import path from "node:path";
 import { createLibrary, defineComponent } from "@openuidev/lang-core";
 import { openuiLibrary, openuiPromptOptions } from "@openuidev/react-ui/genui-lib";
 import { describe, expect, it } from "vitest";
@@ -37,5 +39,11 @@ describe("vendored standard library", () => {
 
   it("gives the same system prompt with the standard prompt options", () => {
     expect(vendored.prompt(STANDARD_PROMPT_OPTIONS)).toBe(openuiLibrary.prompt(openuiPromptOptions));
+    // And the committed prompt file the integration sends is that prompt, byte for byte
+    const file = fs.readFileSync(
+      path.resolve(__dirname, "../custom_components/openui/prompt/system_prompt_standard.txt"),
+      "utf8",
+    );
+    expect(file).toBe(openuiLibrary.prompt(openuiPromptOptions));
   });
 });

@@ -75,6 +75,22 @@ describe("standard library programs", () => {
     surface.remove();
   });
 
+  it("never points an image at a half-written src while streaming", async () => {
+    const { surface } = mount();
+    const seen = new Set<string>();
+    const collect = () => {
+      // Shadow roots of nested elements are not involved: every image is in the surface's own root
+      for (const img of qa(surface, "img")) seen.add(img.getAttribute("src") ?? "");
+      for (const el of qa(surface, "[style*='background-image']")) seen.add(el.style.backgroundImage);
+    };
+    await stream(surface, replay("standard"), collect);
+    collect();
+    const partial = [...seen].filter((src) => src && !src.includes("favicon-192x192.png"));
+    expect(partial).toEqual([]);
+    expect(seen.size).toBeGreaterThan(0);
+    surface.remove();
+  });
+
   it("every standard component name resolves to a renderer in the card's library", () => {
     for (const d of STANDARD_DEFS) expect(haLibrary.components[d.name]?.component, d.name).toBeTypeOf("function");
   });

@@ -106,7 +106,7 @@ The library has two parts, and the card draws all of both:
 | Prompt | File | Use it for |
 | --- | --- | --- |
 | **Home** (default) | `prompt/system_prompt.txt` | Questions about your home. Root `Panel`; teaches the 19 Home Assistant components and 41 standard ones that fit a panel (layout, text, forms, charts, tables), plus your entities and rooms. |
-| **Standard** | `prompt/system_prompt_standard.txt` | General answers with no devices (reports, plans, forms). Byte for byte the prompt `openuiLibrary.prompt(openuiPromptOptions)` makes; root `Stack`, all 82 components, no home context. |
+| **Standard** | `prompt/system_prompt_standard.txt` | General answers with no devices (reports, plans, forms). Byte for byte the prompt `openuiLibrary.prompt(openuiPromptOptions)` makes (a test compares the committed file with it); root `Stack`, all 82 components, no home context. |
 
 Pick it in **Settings > Devices & services > OpenUI > Configure > Prompt**. Either way the card renders every component, so a model (or you, with `program:`) can mix both. The **Standard library** tab of the demo dashboard plays a program written for the standard prompt that uses all 82.
 
@@ -116,7 +116,7 @@ Pick it in **Settings > Devices & services > OpenUI > Configure > Prompt**. Eith
 | --- | --- | --- |
 | Layout | `Stack`, `Card`, `CardHeader`, `Tabs`, `TabItem`, `Accordion`, `AccordionItem`, `Steps`, `StepsItem`, `Carousel`, `Separator`, `Modal` | Flex and grid in theme colours; Tabs with arrow keys; Accordion as `<details>`; Carousel with scroll snap and arrows; Modal as a native `<dialog>` bound to `$state` |
 | Text and content | `TextContent`, `MarkDownRenderer`, `Callout`, `TextCallout`, `Image`, `ImageBlock`, `ImageGallery`, `CodeBlock`, `Label`, `Tag`, `TagBlock`, `EntityList`, `ListBlock`, `ListItem`, `Icon` | Themed HTML; `MarkDownRenderer` is Home Assistant's own `markdown` card; `Icon` is `<ha-icon>` |
-| Charts | `BarChart`, `LineChart`, `AreaChart`, `HorizontalBarChart`, `RadarChart`, `PieChart`, `RadialChart`, `SingleStackedBarChart`, `ScatterChart`, `Series`, `ScatterSeries`, `Point`, `Slice` | SVG with round axis ticks, gridlines, axis titles, a legend for two or more series, hover values, and a fixed colour order checked for colour blindness in light and dark |
+| Charts | `BarChart`, `LineChart`, `AreaChart`, `HorizontalBarChart`, `RadarChart`, `PieChart`, `RadialChart`, `SingleStackedBarChart`, `ScatterChart`, `Series`, `ScatterSeries`, `Point`, `Slice` | SVG drawn at the width of its box, so text stays 12 px at any size, with round axis ticks, gridlines, axis titles, a legend for two or more series, hover values, and a fixed colour order checked for colour blindness in light and dark |
 | Tables | `Table`, `Col`, `EditableTable` | HTML tables; `EditableTable` keeps edits locally, counts changes, and saves them into the form |
 | Forms | `Form`, `FormControl`, `Input`, `TextArea`, `Select`, `SelectItem`, `DatePicker`, `Slider`, `CheckBoxGroup`, `CheckBoxItem`, `RadioGroup`, `RadioItem`, `SwitchGroup`, `SwitchItem`, `Chips`, `ChipItem`, `OptionCards`, `OptionCardItem` | Native inputs in theme colours, with the standard validation rules and form scope; `Slider` keeps its value as a list (two thumbs for a range) |
 | Buttons | `Button`, `Buttons`, `IconButton` | Primary, secondary, tertiary and destructive; primary buttons in a form validate first, as in react-ui |
@@ -186,13 +186,13 @@ All OpenUI 1.0 fixtures (`spec/fixtures/1.0`, copied to `tests/fixtures/1.0`) ru
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Unit and conformance (Vitest, happy-dom) | `npm test` | 114 passed |
+| Unit and conformance (Vitest, happy-dom) | `npm test` | 115 passed |
 | Integration helpers (pytest, no Home Assistant needed) | `npm run test:py` | 11 passed |
 | Config flow and websocket commands in Home Assistant's own test harness | `npm run test:ha:setup` once, then `npm run test:ha` | 16 passed |
-| End to end in a real Home Assistant (Playwright, Docker) | `npm run e2e` | 8 passed; the live tests (`OPENUI_LIVE=1`) and the demo recording (`DEMO=1`) are skipped by default |
+| End to end in a real Home Assistant (Playwright, Docker) | `npm run e2e` | 9 passed; the live tests (`OPENUI_LIVE=1`) and the demo recording (`DEMO=1`) are skipped by default |
 | Types | `npm run typecheck` | clean |
 
-The end-to-end tests drive a real Home Assistant with the `demo` integration: tap a tile's icon and check the light turned off through the REST API, the tile shows "Off" and the query-driven text changed; move the slider and press "Start movie" and check the brightness, the blinds and HA's toast; merge a follow-up patch; turn all lights off from a `@Each` list; open HA's more-info dialog from `@MoreInfo`; check that every native card type renders with no reported issues; render the all-82 standard program and open its Modal; play saved answers from the Ask chips with no key; and check that the panel does not move and never shows a Query's default while streaming.
+The end-to-end tests drive a real Home Assistant with the `demo` integration: tap a tile's icon and check the light turned off through the REST API, the tile shows "Off" and the query-driven text changed; move the slider and press "Start movie" and check the brightness, the blinds and HA's toast; merge a follow-up patch; turn all lights off from a `@Each` list; open HA's more-info dialog from `@MoreInfo`; check that every native card type renders with no reported issues; render the all-82 standard program and open its Modal; play saved answers from the Ask chips with no key; and check, for Movie night and Climate, that no section moves once it is on screen and no Query default is ever shown while streaming.
 
 `tests_ha/` uses [pytest-homeassistant-custom-component](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component) (a real Home Assistant core in memory): the config flow (create, single instance, options for key, model and prompt), and the websocket commands (info, replays, a refused replay name, speed limits, no key, a mocked Gateway stream with the home and standard prompts, a Gateway error). `test:ha:setup` installs it into `.venv/` (gitignored, about 650 MB).
 
@@ -211,7 +211,7 @@ npm test && npm run e2e
 
 - `npm install` may say that install scripts were blocked (for `@openuidev/lang-core` and `esbuild`). That is fine: lang-core's script only prints a notice, and esbuild gets its binary from its platform package, so the build and tests work without them.
 - The end-to-end tests use Playwright's bundled Chromium. To use another Chrome, set `PLAYWRIGHT_CHROME_PATH=/path/to/chrome`.
-- `ha:onboard` prints the username and writes a throwaway login for this local instance to `.ha-test/credentials.json` (gitignored). To sign in at http://localhost:8124/openui-demo/replay you only need its `username` and `password`; the token and the other fields are for the scripts and tests.
+- `ha:onboard` waits until the demo devices exist, puts them in rooms (and stops with an error if it cannot), prints the username and writes a throwaway login for this local instance to `.ha-test/credentials.json` (gitignored). To sign in at http://localhost:8124/openui-demo/replay you only need its `username` and `password`; the token and the other fields are for the scripts and tests.
 
 **Replay mode** (no model call): the **Movie night**, **Climate**, **Bedtime**, **Showcase** and **Standard library** tabs of the OpenUI dashboard stream saved programs from `custom_components/openui/replays/`. On the **Ask** tab with no key, the suggestion chips play saved answers too. The play-again button in the card streams it again.
 
@@ -222,7 +222,7 @@ npm test && npm run e2e
 
 ## Demo scenario (about a minute)
 
-`DEMO=1 npx playwright test e2e/demo.spec.ts` plays this in Chromium and records `demo-video/**/video.webm` (1280x800). Replays only, no model call. Add `DEMO_SPEED=0.5` to play every replay at half speed.
+`DEMO=1 npx playwright test e2e/demo.spec.ts` plays this in Chromium and records `demo-video/**/video.webm` (1280x800). Replays only, no model call. Movie night streams in about 4 seconds at normal speed; add `DEMO_SPEED=0.5` to play every replay at half speed. Recording by hand instead? Open the views with `?openui_speed=0.5` on the URL, for example http://localhost:8124/openui-demo/replay?openui_speed=0.5.
 
 1. **Movie night** tab, code view on: the panel builds up section by section while the OpenUI Lang types out beside it. Native tiles, a media card, a slider and buttons.
 2. Tap the **Ceiling** tile's icon: the light goes off, the tile says Off, and "2 of 2 living room lights are on" becomes "1 of 2" (a `Query` following Home Assistant).

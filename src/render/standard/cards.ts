@@ -32,13 +32,15 @@ const IconText: ComponentRenderer = (ctx) => {
   </span>`;
 };
 
-const safe = (src: unknown) => (/^(https?:|data:image\/|\/)/i.test(text(src)) ? text(src) : "");
+/** A loadable image URL, or "" (also while the statement is still being written: never fetch "/stati"). */
+const safe = (src: unknown, writing = false) =>
+  !writing && /^(https?:|data:image\/|\/)/i.test(text(src)) ? text(src) : "";
 
 const ImageText: ComponentRenderer = (ctx) => {
   const p = ctx.props as R;
   const size = Math.min(Math.max(Number(p.imageSize) || 40, 16), 120);
   return html`<span class=${cls(ctx, `icon-text ${p.layout === "vertical" ? "vertical" : ""} ${p.bold ? "bold" : ""}`)}>
-    ${safe(p.src)
+    ${safe(p.src, ctx.pending)
       ? html`<img class="thumb" src=${safe(p.src)} alt=${text(p.alt)} style=${styleMap({ width: `${size}px`, height: `${size}px` })} />`
       : nothing}
     <span class="it-text"><span class="title">${text(p.title)}</span>${p.subtitle ? html`<span class="subtitle">${text(p.subtitle)}</span>` : nothing}</span>
@@ -48,7 +50,7 @@ const ImageText: ComponentRenderer = (ctx) => {
 const ImageTextLarge: ComponentRenderer = (ctx) => {
   const p = ctx.props as R;
   return html`<span class=${cls(ctx, "image-text-large")}>
-    ${safe(p.src) ? html`<img src=${safe(p.src)} alt=${text(p.alt)} />` : nothing}
+    ${safe(p.src, ctx.pending) ? html`<img src=${safe(p.src)} alt=${text(p.alt)} />` : nothing}
     <span class="title ${p.bold ? "bold" : ""}">${text(p.title)}</span>
     ${p.subtitle ? html`<span class="subtitle">${text(p.subtitle)}</span>` : nothing}
   </span>`;
@@ -170,7 +172,7 @@ const ContextCardBlock: ComponentRenderer = (ctx) =>
     "ContextCardItem",
     (i) => {
       const p = i.props as R;
-      const bg = safe(p.bgImageSrc);
+      const bg = safe(p.bgImageSrc, ctx.pending || ctx.surface.isWriting(i));
       return html`<span class=${`context-card ${bg ? "has-bg" : ""} ${p.bgColor === "gray" ? "gray" : ""}`} style=${styleMap(bg ? { "background-image": `url("${bg}")` } : {})}>
         <span class="title">${typeof p.title === "string" ? p.title : ctx.renderNode(p.title)}</span>
         ${p.body ? html`<span class="body">${text(p.body)}</span>` : nothing}
@@ -205,7 +207,7 @@ const VisualCardBlock: ComponentRenderer = (ctx) =>
     "VisualCardItem",
     (i) => {
       const p = i.props as R;
-      const bg = safe(p.bgImageSrc);
+      const bg = safe(p.bgImageSrc, ctx.pending || ctx.surface.isWriting(i));
       return html`<span class="visual-card" role=${bg ? "img" : nothing} aria-label=${text(p.bgImageAlt) || nothing}
         style=${styleMap(bg ? { "background-image": `url("${bg}")` } : {})}>
         ${p.tag ? html`<span class="visual-tag">${ctx.renderNode(p.tag)}</span>` : nothing}

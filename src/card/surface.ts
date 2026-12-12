@@ -145,6 +145,12 @@ export class OpenUISurface extends LitElement {
   private lastGood = new Map<string, unknown>();
   /** The statement being written while streaming (the text after the last newline). */
   private writing: string | null = null;
+
+  /** Is this element's statement the one still being written (its strings may be cut short)? */
+  isWriting(node: { componentId?: string | null; statementId?: string | null }): boolean {
+    const statement = (node.componentId ?? node.statementId ?? "").split(".")[0];
+    return this.writing !== null && statement === this.writing;
+  }
   private deps: ProgramDeps = { reads: new Map(), elements: new Set() };
   private depsFor: string | null = null;
   private localState = new Map<string, unknown>();
