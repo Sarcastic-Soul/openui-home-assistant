@@ -1,6 +1,6 @@
 # OpenUI for Home Assistant
 
-Demo video: coming soon.
+Demo video (1 min): https://youtu.be/Swa_9PRmSKc
 
 **Ask your home in plain words, and a live panel of Home Assistant's own tiles, toggles, sliders and graphs builds up on your dashboard while the answer streams in. Tapping them really controls your devices.**
 
